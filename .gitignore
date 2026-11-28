@@ -1,0 +1,8 @@
+node_modules/
+build/
+desktop/app/
+installer/out/
+installer/*.exe
+tests/out/
+*.log
+.DS_Store

@@ -1,0 +1,9 @@
+{
+  "name": "stage",
+  "productName": "Stage",
+  "version": "2.0.0",
+  "description": "Explain the world: globe, maps, Wikipedia, web search, whiteboard and your files, side by side.",
+  "main": "main.js",
+  "author": "Stage",
+  "license": "MIT"
+}

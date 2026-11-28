@@ -1,7 +1,102 @@
 # Stage
 
-A calm presenting stage for explaining geography, geopolitics and history: a globe and maps, Wikipedia, web search, a whiteboard and your own files, side by side, with scenes you step through while you talk.
+A calm presenting app for explaining geography, geopolitics and history to family and friends. Put a globe, a Wikipedia article, a whiteboard, web search or your own PDFs side by side, save the arrangement as a **scene**, and step through scenes while you talk. The buttons fade away when you stop moving the mouse, so the screen shows only the content.
 
-Open it at https://radubasa.github.io/stage/ and install it from Edge or Chrome (install icon in the address bar) or on a phone (Add to Home Screen).
+- **Website:** https://radubasa.github.io/stage/ (works in any modern browser, installs as an app, works on phones)
+- **Windows app:** `Stage-Setup.exe`, built from this repo with `npm run pack:win`. It adds DuckDuckGo and any website inside panels.
 
-Maps: MapLibre GL JS, Natural Earth, OpenFreeMap / OpenStreetMap contributors, Esri World Imagery, Mapzen terrain. Search: Photon, Nominatim, Wikipedia, Wikimedia Commons.
+![Stage icon](assets/icons/icon-192.png)
+
+---
+
+## What it does
+
+| Panel | What you get |
+|---|---|
+| **Map** | 3D globe or flat map. Styles: Atlas, Night, Satellite, Streets. 3D terrain, slow spin. Colour countries, drop labelled pins, draw routes (they curve along the globe) and areas. Search any place and it flies there and outlines it. |
+| **Wikipedia** | Clean reading view with big type, language switch, back button and "show on map". |
+| **Web search** | In the Windows app: real DuckDuckGo inside the panel, with back and forward. On the website: Wikipedia articles, Wikimedia Commons pictures and places, plus a button for the full DuckDuckGo results. |
+| **Whiteboard** | Pen, highlighter, lines, straight and curved arrows, rectangles, circles (filled or dashed, three thicknesses), text, sticky notes and pictures. Select, move, resize, delete, undo. Backgrounds: white, dotted, grid, lined, chalkboard, dark, **world map**, **timeline**, **football pitch** (with draggable players in six formations). |
+| **Note** | A few lines in large type that sizes itself to fill the panel (`# title`, `- bullet`, `**bold**`, `==highlight==`). |
+| **File** | PDFs shown page by page like slides, plus pictures, video and audio. Kept in the browser's library. |
+| **Web page** | Any link; YouTube and Vimeo play inside. The Windows app can show every site, including Google Earth. |
+
+**Layouts:** full, halves, focus (two thirds plus one third), thirds, and big plus two. Drag the gaps between panels to resize them; press **F** to blow one panel up to full screen.
+
+**Topics and scenes:** a topic is a list of scenes. A scene remembers the layout and everything in every panel, including the map's exact view. Press → or a presentation clicker to move to the next scene: the layout changes and the map flies to the next place. PDFs flip page by page first, then the clicker moves on to the next scene.
+
+**Drawing over everything:** **D** draws over the whole screen, **L** is a laser pointer, **C** clears.
+
+Sample topics included: *Red Sea shipping*, *The Black Sea*, *The European Union*, *The Silk Road*.
+
+## Keyboard
+
+| Keys | Action |
+|---|---|
+| `Ctrl K` or `/` | Search places, articles, topics; `Shift Enter` searches the web |
+| `→` `←`, Page Down/Up | Next / previous scene |
+| `1`–`5` | Layouts |
+| `F` | Full-screen the selected panel |
+| `D`, `L`, `C` | Draw, laser, clear |
+| `S`, `Shift S` | Save view as a new scene, update the current scene |
+| `B` | Library: topics, scenes, files, backup |
+| `G`, `O` | Globe or flat map, spin the globe |
+| `V P H A R X T N E` | Whiteboard: select, pen, highlighter, arrow, rectangle, circle, text, note, eraser |
+| `Delete`, `Ctrl Z` | Delete the selected item, undo |
+| `Esc` | Close menus, stop drawing, leave full screen |
+| `?` | Shortcuts |
+
+## Installing
+
+- **Laptop (Edge or Chrome):** open the website and click the install icon in the address bar, or use Library → *Install Stage as an app*. Stage then has its own window and a Start-menu entry, and keeps working offline for everything except maps, search and Wikipedia.
+- **Phone:** open the website. On iPhone choose Share → *Add to Home Screen*; on Android use the browser menu → *Install app*.
+- **Windows app:** run `Stage-Setup.exe`. It installs for your user only (no admin rights) into `%LOCALAPPDATA%\Programs\Stage`. The installer isn't code-signed, so Windows SmartScreen asks first: choose *More info → Run anyway*. Uninstall from Windows Settings → Apps.
+
+## Your data
+
+Topics and scenes are saved automatically in the browser (or the Windows app) you use; files you drop in are kept in that browser's library. The website, the installed website app and the Windows app each keep their **own** copy. To move topics between them, use Library → *Export topics* and *Import*. Exported files hold topics only, not the PDFs and pictures.
+
+---
+
+## Development
+
+Everything is plain JavaScript with no framework and no bundler. The site is built into `docs/`, which GitHub Pages serves.
+
+```
+src/shell.html        page markup and all CSS
+src/js/*.js           the app, concatenated in file-name order into one script
+  00-core.js          helpers, icons, colours, storage, file library (IndexedDB), menus
+  10-layout.js        app state, layouts, panel hosts, empty-panel chooser
+  20-map.js           MapLibre map and globe, styles, overlays, map tools
+  30-wiki.js          Wikipedia reader
+  40-board.js         whiteboard, shapes, notes, pictures, backgrounds, football pitch
+  50-file.js          PDFs (pdf.js), pictures, video
+  60-note-web.js      note panel, web page panel
+  65-search.js        web search panel, desktop/browser frame helper
+  70-ui.js            topics and scenes, dock, search box, library, drawing layer, keyboard, drag and drop
+  80-samples.js       sample topics
+  90-main.js          start-up, network check, service worker
+tools/world.js        builds the world data (Natural Earth 1:50m, label points, graticule) into build/
+tools/build.js        builds docs/: index.html, app.js, vendor libraries, manifest, service worker
+tools/icons.py        draws the app icons into assets/icons/
+desktop/              Windows app (Electron 45): main.js, preload.js
+installer/            pack.mjs (packages desktop/ for Windows) and installer.nsi (NSIS installer)
+tests/                test_web.py (headless browser checks, network mocked), desktop_smoke.sh
+docs/                 the built website (commit it with every change)
+```
+
+```bash
+npm install            # libraries used by the build
+npm run build          # writes docs/
+npm run serve          # http://localhost:8080
+npm test               # needs: pip install playwright && playwright install chromium
+npm run pack:win       # Windows app + installer (needs makensis; downloads Electron 45.3.3)
+```
+
+Deploying the website: commit the updated `docs/` and push to `main`. GitHub Pages serves `main` → `/docs`. The service worker keeps a cached copy, so people see a new version on their second visit.
+
+See [CLAUDE.md](CLAUDE.md) for architecture notes, gotchas and the backlog.
+
+## Credits and licences
+
+Map rendering by [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause). Country shapes from [Natural Earth](https://www.naturalearthdata.com) via [world-atlas](https://github.com/topojson/world-atlas) (public domain / ISC). Detailed map tiles from [OpenFreeMap](https://openfreemap.org), data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). Satellite imagery © Esri, Maxar, Earthstar Geographics, with [Sentinel-2 cloudless](https://s2maps.eu) by EOX (CC BY-NC-SA 4.0) as a fallback. Terrain from Mapzen / AWS Terrain Tiles. Place search by [Photon](https://photon.komoot.io) and [Nominatim](https://nominatim.org). Articles and pictures from Wikipedia and Wikimedia Commons (CC BY-SA and the licences shown on each file). PDF rendering by [pdf.js](https://mozilla.github.io/pdf.js/) (Apache-2.0). Typeface [Inter](https://rsms.me/inter/) (SIL OFL 1.1). Windows app built on [Electron](https://www.electronjs.org) (MIT).
