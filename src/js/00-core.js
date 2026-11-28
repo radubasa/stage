@@ -62,6 +62,10 @@ const IP = {
   check: 'M5 12.5l4.5 4.5L19 7', swap: 'M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4',
   play: 'M7 4.5v15l12-7.5z', photo: 'M3.5 5.5h17v13h-17zM3.5 15.5l5-5 4 4 2.5-2.5 5.5 5.5M15.5 9a1.5 1.5 0 1 0 0-.01',
   link: 'M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2',
+  minus: 'M5 12h14', pause: 'M8.5 5v14M15.5 5v14', reset: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4.3h4.3',
+  notes: 'M4.5 5h15v10.5H10l-5.5 4zM8.5 9h7M8.5 12h4.5',
+  present: 'M3 4.5h18v11H3zM12 15.5V20M8 20h8M7 8.5h6M7 11.5h4',
+  grid: 'M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z',
   sat: 'M5 13l6 6M3.5 14.5l2-2 6 6-2 2zM13 3.5l7.5 7.5-3 3L10 6.5zM14.5 14.5a3 3 0 0 0 3-3M14.5 18a6.5 6.5 0 0 0 6.5-6.5'
 };
 const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IP[n] || ''}"/></svg>`;
@@ -109,7 +113,10 @@ const FileDB = (() => {
   return {
     async put(rec) { mem.set(rec.id, rec); await run('readwrite', s => s.put(rec)); },
     async get(id) { if (mem.has(id)) return mem.get(id); const r = await run('readonly', s => s.get(id)); if (r) mem.set(id, r); return r; },
-    async list() { const r = await run('readonly', s => s.getAll()); const m = new Map((r || []).map(x => [x.id, x])); mem.forEach((v, k) => m.set(k, v)); return [...m.values()].sort((a, b) => b.added - a.added); },
+    /* every record, scene thumbnails included */
+    async all() { const r = await run('readonly', s => s.getAll()); const m = new Map((r || []).map(x => [x.id, x])); mem.forEach((v, k) => m.set(k, v)); return [...m.values()].sort((a, b) => b.added - a.added); },
+    /* the user's own files: thumbnails carry a `thumb` field and are left out */
+    async list() { return (await this.all()).filter(x => !x.thumb); },
     async del(id) { mem.delete(id); await run('readwrite', s => s.delete(id)); }
   };
 })();

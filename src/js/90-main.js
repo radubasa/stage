@@ -7,7 +7,7 @@ function boot() {
   App.topics = store.get('topics', null);
   const first = !App.topics; if (first) { App.topics = sampleTopics(); Topics.save(); }
   if (!IS_MAC) { $$('#help kbd, .empty kbd').forEach(k => k.textContent = k.textContent.replace('⌘', 'Ctrl+')); $$('[title]').forEach(n => n.title = n.title.replace(/⌘/g, 'Ctrl+')); }
-  Dock.init(); Palette.init(); Library.init(); Ink.init(); initDrop();
+  Dock.init(); Palette.init(); Library.init(); Ink.init(); Notes.init(); Presenter.init(); Overview.init(); initDrop();
   $('#helpOk').onclick = () => Help.close();
   $('#help').addEventListener('pointerdown', e => { if (e.target.id === 'help') Help.close(); });
   $('#bannerX').innerHTML = icon('close'); $('#bannerX').onclick = () => { $('#banner').classList.remove('show'); document.body.classList.remove('has-banner'); };
@@ -28,6 +28,7 @@ function boot() {
   DESKTOP?.onOpenUrl?.(u => openUrl(u));
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !DESKTOP && !/claudeusercontent|claude\.ai/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => { });
   checkNet();
+  setTimeout(() => Thumbs.sweep(), 5000);
 }
 async function checkNet() {
   const libs = !!window.maplibregl;
@@ -40,4 +41,4 @@ async function checkNet() {
     App.panes.forEach(p => { p.view?.syncToolbar?.(); if (p.view?.type === 'map' && /atlas|night/.test(p.view.st.style)) p.view.swapStyle(); });
   }
 }
-boot();
+if (IS_PRESENTER) PresenterWin.boot(); else boot();

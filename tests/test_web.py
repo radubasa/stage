@@ -6,7 +6,7 @@ Needs: pip install playwright && playwright install chromium   (or set CHROME=/p
 All outside services (Wikipedia, Photon, Nominatim, Commons, map tiles) are mocked in mocks.py,
 so the run is offline and repeatable. Screenshots land in tests/out/ for a visual check.
 """
-import asyncio, base64, os, subprocess, sys, time
+import asyncio, base64, json, os, subprocess, sys, time
 from pathlib import Path
 from playwright.async_api import async_playwright
 
@@ -35,8 +35,9 @@ async def main():
             launch['executable_path'] = os.environ['CHROME']
         b = await p.chromium.launch(**launch)
         ctx = await b.new_context(viewport={'width': 1600, 'height': 900})
-        await ctx.route('**/*', route)
+        await ctx.route('**/*', route); ctx.set_default_timeout(120000)
         pg = await ctx.new_page()
+        pg.set_default_timeout(120000)  # software WebGL (SwiftShader) can take over 30 s per screenshot on some machines
         errs = []
         pg.on('pageerror', lambda e: errs.append(f'PAGEERROR {e} | {str(e.stack)[:400]}'))
         await pg.goto(URL); await pg.wait_for_timeout(3000)
@@ -101,6 +102,183 @@ async def main():
         await pg.keyboard.press('Enter'); await pg.wait_for_timeout(300)
         check(len(await pg.evaluate('Stage.App.panes[0].get().areas')) == 1, 'map area tool adds an area')
 
+        # speaker notes: typed into the current scene, kept by Shift+S, survive export and import
+        await pg.evaluate('Stage.Topics.open(Stage.App.topics[0].id, 0)'); await pg.wait_for_timeout(1500)
+        check(await pg.evaluate("Stage.App.topics.every(t => t.scenes.every(s => s.notes === undefined))"), 'sample scenes have no notes and still load')
+        await pg.mouse.move(800, 860); await pg.mouse.move(805, 865); await pg.wait_for_timeout(500)  # wake the dock
+        await pg.click('[data-act=notes]'); await pg.wait_for_timeout(400)
+        NOTE = 'Start with the Bab-el-Mandeb strait.\nThen the Suez Canal: 12% of world trade.'
+        await pg.fill('#notesIn', NOTE); await pg.wait_for_timeout(600)
+        check(await pg.evaluate('Stage.App.topics[0].scenes[0].notes') == NOTE, 'notes are saved into the scene')
+        check(NOTE in await pg.evaluate("JSON.parse(localStorage.getItem('stage.topics'))[0].scenes[0].notes || ''"), 'notes are in localStorage')
+        await pg.screenshot(path=str(OUT / 'notes.png'))
+        await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)
+        check(not await pg.evaluate("document.querySelector('#notes').classList.contains('open')"), 'Esc closes the notes panel')
+        await pg.keyboard.press('Shift+S'); await pg.wait_for_timeout(300)
+        check(await pg.evaluate('Stage.App.topics[0].scenes[0].notes') == NOTE, 'updating a scene (Shift+S) keeps its notes')
+        await pg.evaluate("Stage.Library.toggle(true)"); await pg.wait_for_timeout(500)
+        async with pg.expect_download() as dl:
+            await pg.click('#lib [data-a=export]')
+        exp = OUT / 'export.json'; await (await dl.value).save_as(str(exp))
+        check(json.loads(exp.read_text(encoding='utf8'))['topics'][0]['scenes'][0].get('notes') == NOTE, 'export file holds the notes')
+        before = await pg.evaluate('Stage.App.topics.length')
+        async with pg.expect_file_chooser() as fc:
+            await pg.click('#lib [data-a=import]')
+        await (await fc.value).set_files(str(exp)); await pg.wait_for_timeout(600)
+        check(await pg.evaluate('Stage.App.topics.length') == before * 2, 'import adds the exported topics')
+        check(await pg.evaluate('Stage.App.topics[0].scenes[0].notes') == NOTE, 'imported scene keeps its notes')
+        check(await pg.evaluate('Stage.App.topics[0].scenes[1].notes') is None, 'imported scene without notes has none')
+        await pg.evaluate("Stage.App.topics.splice(0, %d); Stage.Topics.save(); Stage.Library.toggle(false)" % before)
+
+        # presenter: a BroadcastChannel 'next' message moves the stage
+        await pg.evaluate('Stage.Topics.open(Stage.App.topics[0].id, 0)'); await pg.wait_for_timeout(1200)
+        await pg.evaluate("new BroadcastChannel('stage-presenter').postMessage({type:'next'})"); await pg.wait_for_timeout(1200)
+        check(await pg.evaluate('Stage.App.sceneIdx') == 1, "BroadcastChannel 'next' advances the scene")
+        await pg.evaluate("new BroadcastChannel('stage-presenter').postMessage({type:'prev'})"); await pg.wait_for_timeout(1200)
+        check(await pg.evaluate('Stage.App.sceneIdx') == 0, "BroadcastChannel 'prev' goes back")
+
+        # presenter window: Shift+P opens it; it shows the scene and notes, and its buttons and keys drive the stage
+        await pg.mouse.move(800, 300)
+        async with ctx.expect_page() as pop:
+            await pg.keyboard.press('Shift+P')
+        pv = await pop.value
+        pv.on('pageerror', lambda e: errs.append(f'PRESENTER {e}'))
+        await pv.wait_for_load_state(); await pv.wait_for_timeout(1500)
+        t0 = await pg.evaluate('Stage.App.topics[0]')
+        check(await pv.text_content('#pvName') == t0['scenes'][0]['name'], 'presenter shows the current scene name')
+        check(await pv.text_content('#pvNotes') == NOTE, 'presenter shows the notes')
+        check(await pv.text_content('#pvNextName') == t0['scenes'][1]['name'], 'presenter shows the next scene')
+        check(await pv.text_content('#pvCount') == f"Scene 1 of {len(t0['scenes'])}", 'presenter shows scene x of y')
+        await pv.screenshot(path=str(OUT / 'presenter.png'))
+        await pv.click('#pvNext'); await pg.wait_for_timeout(1300)
+        check(await pg.evaluate('Stage.App.sceneIdx') == 1, 'presenter Next button advances the stage')
+        check(await pv.text_content('#pvCount') == f"Scene 2 of {len(t0['scenes'])}", 'presenter follows the stage')
+        box = await pv.eval_on_selector('#pvName', "e => { const r = e.getBoundingClientRect(), m = document.querySelector('.pv-main').getBoundingClientRect(); return r.height > 20 && r.top >= m.top && r.bottom <= m.bottom; }")
+        check(box and await pv.text_content('#pvName') == t0['scenes'][1]['name'], 'scene title stays visible on a scene without notes')
+        await pv.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(1300)
+        check(await pg.evaluate('Stage.App.sceneIdx') == 0, 'arrow key in the presenter window moves the stage')
+        await pg.keyboard.press('ArrowRight'); await pg.wait_for_timeout(1300)
+        check(await pv.text_content('#pvCount') == f"Scene 2 of {len(t0['scenes'])}", 'arrow key on the stage updates the presenter')
+        t1 = await pv.text_content('#pvTime'); await pv.click('#pvPause'); await pv.wait_for_timeout(1300)
+        t2 = await pv.text_content('#pvTime'); await pv.wait_for_timeout(1300)
+        check(t2 == await pv.text_content('#pvTime') and t1 != '', f'timer pauses ({t1} -> {t2})')
+        await pv.click('#pvReset'); await pv.wait_for_timeout(300)
+        check(await pv.text_content('#pvTime') == '0:00', 'timer resets')
+        await pv.screenshot(path=str(OUT / 'presenter_next.png'))
+        await pv.set_viewport_size({'width': 420, 'height': 760}); await pv.wait_for_timeout(300)
+        await pv.screenshot(path=str(OUT / 'presenter_narrow.png'))
+        await pv.close()
+        await pg.wait_for_function('!Stage.Presenter.win || Stage.Presenter.win.closed'); await pg.mouse.move(800, 310)
+        async with ctx.expect_page() as pop:
+            await pg.keyboard.press('Shift+P')
+        await (await pop.value).close()  # it opens again after being closed
+        await pg.evaluate("Stage.App.topics[0].scenes.forEach(s => delete s.notes); Stage.Topics.save()")
+
+        # scene thumbnails, Library grid, duplicate, reorder, overview, cleanup
+        async def wait_for(js, ms=10000):
+            for _ in range(ms // 250):
+                if await pg.evaluate(js):
+                    return True
+                await pg.wait_for_timeout(250)
+            return False
+        THUMBS = "Stage.FileDB.all().then(a => a.filter(r => r.thumb).map(r => r.thumb))"
+        has_thumb = lambda sid: f"Stage.FileDB.all().then(a => a.some(r => r.thumb === {json.dumps(sid)}))"
+        await pg.evaluate('Stage.Topics.open(Stage.App.topics[0].id, 0)'); await pg.wait_for_timeout(600)
+        orig = await pg.evaluate('JSON.stringify(Stage.App.topics[0].scenes)')
+        s0 = await pg.evaluate('Stage.App.topics[0].scenes[0].id')
+        check(await wait_for(has_thumb(s0)), 'showing a scene stores a thumbnail in IndexedDB')
+        dims = await pg.evaluate(f"""(async () => {{ const r = (await Stage.FileDB.all()).find(x => x.thumb === {json.dumps(s0)});
+            const i = new Image(); i.src = URL.createObjectURL(r.blob); await i.decode(); return [r.blob.type, i.naturalWidth, i.naturalHeight]; }})()""")
+        check(dims[0] == 'image/jpeg' and dims[1] == 320 and 100 < dims[2] < 320, f'thumbnail is a 320 px JPEG {dims}')
+        check(not await pg.evaluate("Stage.FileDB.list().then(a => a.some(r => r.thumb))"), 'thumbnails stay out of the Files list')
+        check(not await pg.evaluate("localStorage.getItem('stage.topics').includes('blob') || localStorage.getItem('stage.topics').includes('data:image')"), 'thumbnails are not in localStorage')
+        # an old scene without a thumbnail gets one when it is shown
+        s1 = await pg.evaluate('Stage.App.topics[0].scenes[1].id')
+        await pg.evaluate(f'Stage.Thumbs.del({json.dumps(s1)})'); await pg.wait_for_timeout(200)
+        check(not await pg.evaluate(has_thumb(s1)), 'thumbnail removed for the old-scene check')
+        await pg.evaluate('Stage.goScene(1)')
+        check(await wait_for(has_thumb(s1)), 'a scene without a thumbnail gets one the next time it is shown')
+        await pg.evaluate('Stage.goScene(0)'); await pg.wait_for_timeout(1500)
+
+        # Library grid
+        await pg.evaluate('Stage.Library.toggle(true)'); await pg.wait_for_timeout(700)
+        n_sc = await pg.evaluate('Stage.App.topics[0].scenes.length')
+        check(await pg.evaluate("document.querySelectorAll('#lib .sgrid .scard').length") == n_sc, 'Library shows every scene as a card')
+        check(await pg.evaluate("document.querySelector('#lib .scard.on')?.dataset.s") == '0', 'current scene is highlighted')
+        check(await pg.evaluate("document.querySelector('#lib .scard[data-s=\"0\"] .th').classList.contains('has')"), 'card shows its thumbnail')
+        await pg.evaluate("document.querySelector('#lib .scard[data-s=\"0\"] .th').classList.remove('has'); Stage.Thumbs.urls.clear(); Stage.Library.render()"); await pg.wait_for_timeout(500)
+        check(await pg.evaluate("document.querySelector('#lib .scard[data-s=\"0\"] .th').classList.contains('has')"), 'thumbnails reload from IndexedDB')
+        await pg.screenshot(path=str(OUT / 'library_scenes.png'))
+
+        # duplicate
+        name0 = await pg.evaluate('Stage.App.topics[0].scenes[0].name')
+        await pg.hover('#lib .scard[data-s="0"]'); await pg.click('#lib .scard[data-s="0"] [data-a=dup]'); await pg.wait_for_timeout(500)
+        sc = await pg.evaluate('Stage.App.topics[0].scenes')
+        check(len(sc) == n_sc + 1 and sc[1]['name'] == name0 + ' copy' and sc[1]['id'] != s0 and sc[1]['panes'] == sc[0]['panes'], 'Duplicate scene inserts a copy after it')
+        dup_id = sc[1]['id']
+        check(await wait_for(has_thumb(dup_id), 3000), 'the copy gets a copy of the thumbnail')
+        check(await pg.evaluate('Stage.App.sceneIdx') == 0, 'duplicating keeps the current scene')
+
+        # drag to reorder: scene 0 onto the right half of scene 2 (2-column grid) lands at index 2
+        ids = [s['id'] for s in sc]
+        a = await pg.eval_on_selector('#lib .scard[data-s="0"] .th', 'e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }')
+        z = await pg.eval_on_selector('#lib .scard[data-s="2"] .th', 'e => { const r = e.getBoundingClientRect(); return [r.right - 12, r.y + r.height / 2]; }')
+        await pg.mouse.move(*a); await pg.mouse.down(); await pg.mouse.move(a[0] + 4, a[1] + 8, steps=2)
+        await pg.mouse.move(*z, steps=12)
+        check(await pg.evaluate("document.querySelector('#lib').classList.contains('sorting')"), 'dragging a scene card lifts it')
+        await pg.screenshot(path=str(OUT / 'library_drag.png'))
+        await pg.mouse.up(); await pg.wait_for_timeout(500)
+        now = await pg.evaluate('Stage.App.topics[0].scenes.map(s => s.id)')
+        check(now == [ids[1], ids[2], ids[0]] + ids[3:], 'drag reorders scenes')
+        check(await pg.evaluate('Stage.App.sceneIdx') == 2, 'current scene follows the drag')
+        check(json.loads(await pg.evaluate("localStorage.getItem('stage.topics')"))[0]['scenes'][2]['id'] == ids[0], 'new order is saved')
+        check(await pg.evaluate('Stage.App.sceneIdx') == 2 and not await pg.evaluate("document.querySelector('#lib').classList.contains('sorting')"), 'drop ends the drag without opening a scene')
+
+        # keyboard reorder: Alt+→ moves the focused scene, focus follows it
+        await pg.focus('#lib .scard[data-s="0"] .th'); await pg.keyboard.press('Alt+ArrowRight'); await pg.wait_for_timeout(500)
+        check((await pg.evaluate('Stage.App.topics[0].scenes.map(s => s.id)'))[:2] == [ids[2], ids[1]], 'Alt+Right moves a scene one place')
+        check(await pg.evaluate("document.activeElement.closest('.scard')?.dataset.s") == '1', 'focus stays on the moved scene')
+        await pg.keyboard.press('ArrowLeft'); await pg.wait_for_timeout(100)
+        check(await pg.evaluate("document.activeElement.closest('.scard')?.dataset.s") == '0' and await pg.evaluate('Stage.App.sceneIdx') == 2, 'plain arrows move focus between cards, not the stage')
+        await pg.keyboard.press('Alt+ArrowLeft'); await pg.wait_for_timeout(300)
+        check(await pg.evaluate('Stage.App.topics[0].scenes[0].id') == ids[2], 'Alt+Left at the start leaves the order alone')
+
+        # delete a scene: its thumbnail goes too
+        di = await pg.evaluate(f"Stage.App.topics[0].scenes.findIndex(s => s.id === {json.dumps(dup_id)})")
+        await pg.hover(f'#lib .scard[data-s="{di}"]'); await pg.click(f'#lib .scard[data-s="{di}"] [data-a=del]'); await pg.wait_for_timeout(200)
+        await pg.click(f'#lib .scard[data-s="{di}"] [data-a=del]'); await pg.wait_for_timeout(500)
+        check(dup_id not in await pg.evaluate('Stage.App.topics[0].scenes.map(s => s.id)'), 'Delete? removes the scene')
+        check(not await pg.evaluate(has_thumb(dup_id)), 'deleting a scene deletes its thumbnail')
+
+        # duplicate a topic (thumbnails copied), then delete it (thumbnails removed)
+        await pg.hover(f'#lib [data-t="{await pg.evaluate("Stage.App.topics[0].id")}"]')
+        await pg.click(f'#lib [data-t="{await pg.evaluate("Stage.App.topics[0].id")}"] [data-a=dup]'); await pg.wait_for_timeout(800)
+        copy = await pg.evaluate('Stage.App.topics[1]')
+        copied = [s['id'] for s in copy['scenes'] if s['id'] in await pg.evaluate(THUMBS)]
+        check(copy['name'].endswith(' copy') and len(copied) >= 1, f'duplicated topic copies thumbnails ({len(copied)})')
+        await pg.evaluate(f"Stage.deleteTopic({json.dumps(copy['id'])})"); await pg.wait_for_timeout(500)
+        left = await pg.evaluate(THUMBS)
+        check(not any(s['id'] in left for s in copy['scenes']), 'deleting a topic deletes its thumbnails')
+        await pg.evaluate("Stage.Thumbs.put('s-orphan', new Blob(['x'], {type: 'image/jpeg'}))")
+        check(await pg.evaluate('Stage.Thumbs.sweep()') >= 1 and 's-orphan' not in await pg.evaluate(THUMBS), 'sweep removes thumbnails of scenes that no longer exist')
+        await pg.evaluate('Stage.Library.toggle(false)'); await pg.wait_for_timeout(400)
+
+        # scene overview: Shift+O, arrows + Enter jump, Esc closes; Shift+O does not spin the globe
+        await pg.evaluate('Stage.goScene(0)'); await pg.wait_for_timeout(1500)
+        await pg.mouse.move(800, 300); await pg.keyboard.press('Shift+O'); await pg.wait_for_timeout(600)
+        check(await pg.evaluate('Stage.Overview.isOpen()'), 'Shift+O opens the scene overview')
+        check(await pg.evaluate("document.querySelectorAll('#ovG .ovc').length") == n_sc and await pg.evaluate("document.activeElement.dataset.i") == '0', 'overview lists every scene with the current one selected')
+        await pg.screenshot(path=str(OUT / 'overview.png'))
+        await pg.keyboard.press('ArrowRight'); await pg.keyboard.press('ArrowRight'); await pg.keyboard.press('ArrowLeft'); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(900)
+        check(not await pg.evaluate('Stage.Overview.isOpen()') and await pg.evaluate('Stage.App.sceneIdx') == 1, 'arrow keys + Enter jump to a scene')
+        await pg.keyboard.press('Shift+O'); await pg.wait_for_timeout(300)
+        await pg.click('#ovG [data-i="2"]'); await pg.wait_for_timeout(900)
+        check(await pg.evaluate('Stage.App.sceneIdx') == 2 and not await pg.evaluate('Stage.Overview.isOpen()'), 'clicking a scene in the overview jumps to it')
+        await pg.keyboard.press('Shift+O'); await pg.wait_for_timeout(300); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(300)
+        check(not await pg.evaluate('Stage.Overview.isOpen()') and await pg.evaluate('Stage.App.sceneIdx') == 2, 'Esc closes the overview without moving')
+        check(not await pg.evaluate("Stage.App.panes.some(p => p.view?.orbiting)"), 'Shift+O does not spin the globe')
+        await pg.evaluate(f"Stage.App.topics[0].scenes = JSON.parse({json.dumps(orig)}); Stage.Topics.save()")
+
         # installable: service worker and manifest
         await pg.reload(); await pg.wait_for_timeout(2500)
         check(await pg.evaluate('!!navigator.serviceWorker.controller'), 'service worker controls the page')
@@ -111,6 +289,24 @@ async def main():
         await ph.route('**/*', route); pp = await ph.new_page()
         pp.on('pageerror', lambda e: errs.append(f'PHONE {e}'))
         await pp.goto(URL); await pp.wait_for_timeout(3000); await pp.screenshot(path=str(OUT / 'phone.png'))
+        await pp.evaluate('Stage.Library.toggle(true)'); await pp.wait_for_timeout(1200); await pp.screenshot(path=str(OUT / 'phone_library.png'))
+        # touch: a quick swipe scrolls, a long press then drag reorders
+        cdp = await ph.new_cdp_session(pp)
+        async def touch(kind, x, y):
+            await cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if kind == 'touchEnd' else [{'x': x, 'y': y}]})
+        before = await pp.evaluate('Stage.App.topics[0].scenes.map(s => s.id)')
+        a = await pp.eval_on_selector('#lib .scard[data-s="3"] .th', 'e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }')
+        z = await pp.eval_on_selector('#lib .scard[data-s="0"] .th', 'e => { const r = e.getBoundingClientRect(); return [r.x + 12, r.y + r.height / 2]; }')
+        await touch('touchStart', *a); await pp.wait_for_timeout(500)
+        for k in range(1, 11):
+            await touch('touchMove', a[0] + (z[0] - a[0]) * k / 10, a[1] + (z[1] - a[1]) * k / 10); await pp.wait_for_timeout(30)
+        await touch('touchEnd', 0, 0); await pp.wait_for_timeout(500)
+        after = await pp.evaluate('Stage.App.topics[0].scenes.map(s => s.id)')
+        check(after == [before[3]] + before[:3], 'touch: hold then drag reorders scenes')
+        await touch('touchStart', *a); await touch('touchMove', a[0], a[1] - 60); await touch('touchEnd', 0, 0); await pp.wait_for_timeout(400)
+        check(await pp.evaluate('Stage.App.topics[0].scenes.map(s => s.id)') == after, 'touch: a quick swipe does not drag')
+        await pp.evaluate('Stage.Library.render()'); await pp.wait_for_timeout(600); await pp.screenshot(path=str(OUT / 'phone_library_sorted.png'))
+        await pp.evaluate('Stage.Library.toggle(false); Stage.Overview.open()'); await pp.wait_for_timeout(800); await pp.screenshot(path=str(OUT / 'phone_overview.png'))
 
         check(not errs, 'no page errors' + ('' if not errs else ':\n  ' + '\n  '.join(dict.fromkeys(errs))))
         await b.close()

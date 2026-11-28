@@ -64,6 +64,10 @@ const IP = {
   check: 'M5 12.5l4.5 4.5L19 7', swap: 'M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4',
   play: 'M7 4.5v15l12-7.5z', photo: 'M3.5 5.5h17v13h-17zM3.5 15.5l5-5 4 4 2.5-2.5 5.5 5.5M15.5 9a1.5 1.5 0 1 0 0-.01',
   link: 'M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2',
+  minus: 'M5 12h14', pause: 'M8.5 5v14M15.5 5v14', reset: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4.3h4.3',
+  notes: 'M4.5 5h15v10.5H10l-5.5 4zM8.5 9h7M8.5 12h4.5',
+  present: 'M3 4.5h18v11H3zM12 15.5V20M8 20h8M7 8.5h6M7 11.5h4',
+  grid: 'M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z',
   sat: 'M5 13l6 6M3.5 14.5l2-2 6 6-2 2zM13 3.5l7.5 7.5-3 3L10 6.5zM14.5 14.5a3 3 0 0 0 3-3M14.5 18a6.5 6.5 0 0 0 6.5-6.5'
 };
 const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${IP[n] || ''}"/></svg>`;
@@ -111,7 +115,10 @@ const FileDB = (() => {
   return {
     async put(rec) { mem.set(rec.id, rec); await run('readwrite', s => s.put(rec)); },
     async get(id) { if (mem.has(id)) return mem.get(id); const r = await run('readonly', s => s.get(id)); if (r) mem.set(id, r); return r; },
-    async list() { const r = await run('readonly', s => s.getAll()); const m = new Map((r || []).map(x => [x.id, x])); mem.forEach((v, k) => m.set(k, v)); return [...m.values()].sort((a, b) => b.added - a.added); },
+    /* every record, scene thumbnails included */
+    async all() { const r = await run('readonly', s => s.getAll()); const m = new Map((r || []).map(x => [x.id, x])); mem.forEach((v, k) => m.set(k, v)); return [...m.values()].sort((a, b) => b.added - a.added); },
+    /* the user's own files: thumbnails carry a `thumb` field and are left out */
+    async list() { return (await this.all()).filter(x => !x.thumb); },
     async del(id) { mem.delete(id); await run('readwrite', s => s.delete(id)); }
   };
 })();
@@ -1609,9 +1616,11 @@ function captureScene(update = false) {
   let t = Topics.cur(); if (!t) { t = Topics.create('New topic'); App.topicId = t.id; App.sceneIdx = -1; }
   const old = t.scenes[App.sceneIdx];
   const sc = { id: update && old ? old.id : 's' + uid(), name: update && old ? old.name : autoName(), layout: App.zoomed >= 0 ? 'one' : App.layout, ratios: clone(App.ratios), panes: App.zoomed >= 0 ? [App.panes[App.zoomed].get(), ...App.panes.filter((p, i) => i !== App.zoomed).map(p => p.get())] : App.panes.map(p => p.get()) };
+  if (update && old?.notes) sc.notes = old.notes;
   if (update && old) t.scenes[App.sceneIdx] = sc; else { t.scenes.splice(App.sceneIdx + 1, 0, sc); App.sceneIdx++; }
-  Topics.save(); Dock.sync(); Library.render(); saveLive();
+  Topics.save(); Dock.sync(); Library.render(); Overview.render(); saveLive();
   toast(update && old ? `Updated scene ${App.sceneIdx + 1}` : `Saved as scene ${App.sceneIdx + 1} of “${t.name}”`);
+  Thumbs.capture(sc.id);
 }
 function goScene(i, animate = true) {
   const t = Topics.cur(); if (!t || !t.scenes.length) return;
@@ -1619,7 +1628,8 @@ function goScene(i, animate = true) {
   Ink.clear(); Menu.close(); App.zoomed = -1; App.layout = LAYOUTS[sc.layout] ? sc.layout : 'one'; Object.assign(App.ratios, sc.ratios || {});
   relayout();
   (sc.panes || []).slice(0, 3).forEach((ps, k) => App.panes[k].set(ps, { animate }));
-  App.panes.forEach(p => p.refresh()); Dock.sync(); Library.render(); saveLive();
+  App.panes.forEach(p => p.refresh()); Dock.sync(); Library.render(); Overview.render(); saveLive();
+  Thumbs.ensure(sc.id);
 }
 function stepScene(d) {
   const t = Topics.cur();
@@ -1630,7 +1640,7 @@ function stepScene(d) {
 function importLibrary(obj) {
   let list = Array.isArray(obj) ? obj : obj?.topics ? obj.topics : obj?.scenes ? [obj] : null;
   if (!list?.length) return toast('No topics found in that file');
-  list = list.filter(t => t && Array.isArray(t.scenes)).map(t => ({ id: 't' + uid(), name: String(t.name || 'Imported topic'), scenes: t.scenes.map(s => ({ ...s, id: 's' + uid() })) }));
+  list = list.filter(t => t && Array.isArray(t.scenes)).map(t => ({ id: 't' + uid(), name: String(t.name || 'Imported topic'), scenes: t.scenes.filter(s => s && typeof s === 'object').map(s => { const o = { ...s, id: 's' + uid() }; if (typeof o.notes !== 'string' || !o.notes) delete o.notes; return o; }) }));
   App.topics.unshift(...list); Topics.save(); Library.render(); toast(`Imported ${list.length} topic${list.length > 1 ? 's' : ''}`);
 }
 function exportLibrary() {
@@ -1662,7 +1672,7 @@ function mapView() { const f = App.panes[App.focus]; if (f.visible && f.view?.ty
 /* ---------- dock ---------- */
 const Dock = {
   init() {
-    const d = $('#dock'), ic = { library: 'library', prev: 'prev', next: 'next', capture: 'plus', pen: 'pen', laser: 'laser', search: 'search', fullscreen: 'full', help: 'help' };
+    const d = $('#dock'), ic = { library: 'library', prev: 'prev', next: 'next', capture: 'plus', notes: 'notes', presenter: 'present', pen: 'pen', laser: 'laser', search: 'search', fullscreen: 'full', help: 'help' };
     $$('[data-act]', d).forEach(b => { if (ic[b.dataset.act] && b.classList.contains('ib')) b.innerHTML = icon(ic[b.dataset.act]); });
     $('#lays').innerHTML = LAYOUT_KEYS.map((k, i) => `<button class="ib lay" data-lay="${k}" title="${LAYOUTS[k].name} (${i + 1})" aria-label="${LAYOUTS[k].name} layout"><svg viewBox="0 0 24 24">${LAYOUT_GLYPH[k]}</svg></button>`).join('');
     d.addEventListener('click', e => {
@@ -1672,6 +1682,7 @@ const Dock = {
       if (a === 'capture') { const t = Topics.cur(); if (t && t.scenes[App.sceneIdx]) Menu.open(e.target.closest('button'), [{ id: 'new', text: 'Save as a new scene', icon: 'plus', k: 'S' }, { id: 'upd', text: `Update scene ${App.sceneIdx + 1}`, icon: 'check', k: '⇧S' }], id => captureScene(id === 'upd'), { up: true }); else captureScene(false); }
       if (a === 'pen') Ink.set('pen'); if (a === 'laser') Ink.set('laser'); if (a === 'search') Palette.open('');
       if (a === 'fullscreen') toggleFullscreen(); if (a === 'help') Help.open();
+      if (a === 'notes') Notes.toggle(); if (a === 'presenter') Presenter.open();
       if (a === 'layouts') Menu.open(e.target.closest('button'), LAYOUT_KEYS.map((k, i) => ({ id: k, text: LAYOUTS[k].name, k: String(i + 1), on: k === App.layout })), id => setLayout(id), { up: true });
     });
   },
@@ -1682,6 +1693,8 @@ const Dock = {
     $('[data-act=prev]').disabled = !t || App.sceneIdx <= 0; $('[data-act=next]').disabled = !t || App.sceneIdx >= (t?.scenes.length || 0) - 1;
     $$('#lays [data-lay]').forEach(x => x.classList.toggle('on', x.dataset.lay === App.layout && App.zoomed < 0));
     const lb = $('[data-act=layouts]'); if (lb) lb.innerHTML = `<svg viewBox="0 0 24 24" class="layg">${LAYOUT_GLYPH[App.layout]}</svg>`;
+    $('[data-act=notes]')?.classList.toggle('on', Notes.isOpen());
+    Notes.sync(); Presenter.push();
     $('[data-act=pen]').classList.toggle('on', Ink.mode === 'pen'); $('[data-act=laser]').classList.toggle('on', Ink.mode === 'laser');
   }
 };
@@ -1724,6 +1737,9 @@ const Palette = {
       { t: 'Atlas view', d: 'Map style', icon: 'globe', run: () => (mapView() || (App.newPane('map'), mapView()))?.setStyle('atlas') },
       { t: 'Clear drawings over the stage', d: 'Key C', icon: 'trash', run: () => Ink.clear() },
       { t: 'Save this view as a scene', d: 'Key S', icon: 'plus', run: () => captureScene(false) },
+      { t: 'Speaker notes for this scene', d: 'Shift N', icon: 'notes', run: () => Notes.open() },
+      { t: 'Scene overview', d: 'Shift O · every scene of this topic, jump to any', icon: 'grid', run: () => Overview.open() },
+      { t: 'Presenter view', d: 'Shift P · notes, next scene and a timer in a second window', icon: 'present', run: () => Presenter.open() },
       { t: 'Add files to the library', d: 'PDF, images, video', icon: 'import', run: () => pickFiles(r => r[0] && App.openFile(r[0])) },
       { t: 'Keyboard shortcuts', d: 'Key ?', icon: 'help', run: () => Help.open() }
     ].filter(a => has(a.t));
@@ -1772,10 +1788,14 @@ const Palette = {
 /* ---------- library drawer ---------- */
 const Library = {
   isOpen() { return $('#lib').classList.contains('open'); },
-  toggle(on = !this.isOpen()) { $('#lib').classList.toggle('open', on); Idle.hold(on); if (on) this.render(); this.confirm = null; },
+  toggle(on = !this.isOpen()) { if (on === this.isOpen()) return; $('#lib').classList.toggle('open', on); Idle.hold(on); if (on) { this.fresh = true; this.render(); } this.confirm = null; },
   async render() {
     const L = $('#lib'); if (!this.isOpen() && L.innerHTML) return;
-    const t = Topics.cur(), files = await FileDB.list(), sample = App.topics.some(x => x.sample);
+    if (L.classList.contains('sorting')) return; /* a drag is in progress; it renders when it ends */
+    const tok = this.rtok = {}, files = await FileDB.list(); if (tok !== this.rtok) return;
+    const t = Topics.cur(), sample = App.topics.some(x => x.sample);
+    /* keyboard users keep their place when the drawer redraws */
+    const fk = this.kbd ? document.activeElement?.closest?.('#lib [data-fk]')?.dataset.fk : null, fresh = this.fresh, scroll = fresh ? 0 : $('.lib-b', L)?.scrollTop || 0; this.fresh = false;
     const row = (cls, n, name, sub, acts, data) => `<div class="row ${cls}" ${data}>${n != null ? `<span class="n">${n}</span>` : ''}<div class="nm"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div><div class="acts">${acts}</div></div>`;
     const act = (a, ic, title, extra = '') => `<button class="ib ${extra}" data-a="${a}" title="${title}" aria-label="${title}">${icon(ic)}</button>`;
     const del = key => this.confirm === key ? `<button class="btn danger" data-a="del" style="height:32px">Delete?</button>` : act('del', 'trash', 'Delete');
@@ -1784,8 +1804,14 @@ const Library = {
         ${App.topics.map(x => this.editing === x.id ? `<div class="row on" data-t="${x.id}"><input value="${esc(x.name)}" data-edit="topic"></div>` : row(x.id === App.topicId ? 'on' : '', null, x.name, `${x.scenes.length} scene${x.scenes.length === 1 ? '' : 's'}${x.sample ? ' · sample' : ''}`, act('ren', 'edit', 'Rename') + act('dup', 'dup', 'Duplicate') + del('t' + x.id), `data-t="${x.id}"`)).join('') || '<p class="lib-note">No topics yet. A topic is a list of scenes you step through.</p>'}
         ${sample ? '<p class="lib-note">The sample topics show what scenes can do. Edit or delete them freely.</p>' : ''}
       </section>
-      ${t ? `<section class="lib-s"><h3>Scenes in “${esc(t.name)}”</h3>
-        ${t.scenes.map((s, i) => this.editing === s.id ? `<div class="row on" data-s="${i}"><span class="n">${i + 1}</span><input value="${esc(s.name)}" data-edit="scene"></div>` : row(i === App.sceneIdx ? 'on' : '', i + 1, s.name, `${LAYOUTS[s.layout]?.name || ''} · ${(s.panes || []).slice(0, LAYOUTS[s.layout]?.n || 1).map(p => TYPE_META[p.type === 'board' && p.bg === 'pitch' ? 'pitch' : p.type]?.name).join(', ')}`, act('up', 'up', 'Move up') + act('down', 'down', 'Move down') + act('ren', 'edit', 'Rename') + del('s' + s.id), `data-s="${i}"`)).join('') || '<p class="lib-note">Arrange the stage, then save it as a scene.</p>'}
+      ${t ? `<section class="lib-s"><h3>Scenes in “${esc(t.name)}”${t.scenes.length ? `<button class="ib" data-a="overview" title="All scenes (⇧O)" aria-label="Scene overview">${icon('grid')}</button>` : ''}</h3>
+        ${t.scenes.length ? `<div class="sgrid" role="list" aria-label="Scenes">${t.scenes.map((s, i) => {
+          const on = i === App.sceneIdx, kinds = (s.panes || []).slice(0, LAYOUTS[s.layout]?.n || 1).map(p => TYPE_META[p.type === 'board' && p.bg === 'pitch' ? 'pitch' : p.type]?.name).filter(Boolean).join(', ');
+          return `<div class="scard${on ? ' on' : ''}" role="listitem" data-s="${i}">
+            <button class="th" data-a="go" data-fk="th${esc(s.id)}" data-th="${esc(s.id)}"${Thumbs.style(s.id)} title="${esc(`${LAYOUTS[s.layout]?.name || ''} · ${kinds}`)}" aria-label="${esc(`Scene ${i + 1}: ${s.name}${on ? ', current' : ''}. Alt and arrow keys move it`)}">${sceneGlyph(s)}<span class="n">${i + 1}</span></button>
+            <div class="sc-f">${this.editing === s.id ? `<input value="${esc(s.name)}" data-edit="scene" aria-label="Scene name">` : `<b>${esc(s.name)}</b>`}</div>
+            <div class="acts">${act('ren', 'edit', 'Rename')}${act('dup', 'dup', 'Duplicate scene')}${del('s' + s.id)}</div></div>`;
+        }).join('')}</div><p class="lib-note">${matchMedia('(pointer: coarse)').matches ? 'Tap a scene to show it and its buttons. Touch and hold, then drag, to reorder.' : 'Drag scenes to reorder them, or use Alt and the arrow keys.'}</p>` : '<p class="lib-note">Arrange the stage, then save it as a scene.</p>'}
         <div class="btns"><button class="btn blue" data-a="capture">${icon('plus')}Save view as scene</button>${t.scenes[App.sceneIdx] ? `<button class="btn" data-a="update">Update scene ${App.sceneIdx + 1}</button>` : ''}</div>
       </section>` : ''}
       <section class="lib-s"><h3>Files <button class="ib" data-a="addFiles" title="Add files">${icon('plus')}</button></h3>
@@ -1795,15 +1821,34 @@ const Library = {
       <section class="lib-s"><h3>App</h3>${DESKTOP ? '<p class="lib-note">You are using the Stage app for Windows. Web pages and DuckDuckGo open inside panes.</p>' : Install.ready ? `<div class="btns"><button class="btn blue" data-a="install">${icon('import')}Install Stage as an app</button></div><p class="lib-note">Adds Stage to your Start menu or home screen, in its own window.</p>` : Install.standalone() ? '<p class="lib-note">Stage is installed as an app on this device.</p>' : `<p class="lib-note">To install: in Edge or Chrome use the install icon in the address bar; on iPhone use Share → Add to Home Screen.</p>`}</section>
       <section class="lib-s"><h3>Backup and sharing</h3><div class="btns"><button class="btn" data-a="export">${icon('export')}Export topics</button><button class="btn" data-a="import">${icon('import')}Import</button></div><p class="lib-note">Topics are saved in this browser automatically. Export makes a .json file you can keep, edit or open on another computer; files are not inside it.</p></section>
     </div>`;
+    $('.lib-b', L).scrollTop = scroll; Thumbs.fill(L);
+    const on = fresh && $('.scard.on', L), lb = $('.lib-b', L);
+    if (on) { const d = on.getBoundingClientRect().bottom - lb.getBoundingClientRect().bottom; if (d > 0) lb.scrollTop += d + 12; }
+    if (fk) $(`#lib [data-fk="${CSS.escape(fk)}"]`)?.focus();
     const inp = $('input[data-edit]', L); if (inp) { inp.focus(); inp.select(); const fin = ok => { const v = inp.value.trim(); if (ok && v) { if (inp.dataset.edit === 'topic') App.topics.find(x => x.id === this.editing).name = v; else Topics.cur().scenes.find(s => s.id === this.editing).name = v; Topics.save(); Dock.sync(); } this.editing = null; this.render(); }; inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); }; inp.onblur = () => fin(true); }
   },
   init() {
     const L = $('#lib');
     L.addEventListener('change', e => { if (e.target.dataset.a === 'lang') { App.lang = e.target.value; store.set('lang', App.lang); toast('New Wikipedia panes and search use ' + e.target.selectedOptions[0].text); } });
+    initSceneDrag(L);
+    L.addEventListener('pointerdown', () => { this.kbd = false; }, true);
+    /* scene cards: arrows move between them, Alt + arrows move the scene itself */
+    L.addEventListener('keydown', e => {
+      this.kbd = true; const th = e.target.closest?.('.scard .th'); if (!th) return;
+      const i = +th.closest('.scard').dataset.s, n = Topics.cur()?.scenes.length || 0, c = gridCols(th.closest('.sgrid'));
+      const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -c, ArrowDown: c }[e.key];
+      if (d && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault(); e.stopPropagation(); const j = clamp(i + d, 0, n - 1);
+        if (e.altKey) { if (moveScene(i, j)) toast(`Moved “${Topics.cur().scenes[j].name}” to position ${j + 1}`); }
+        else $(`.scard[data-s="${j}"] .th`, L)?.focus();
+      } else if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+    });
     L.addEventListener('click', async e => {
-      const b = e.target.closest('[data-a]'), a = b?.dataset.a, r = e.target.closest('.row');
+      const b = e.target.closest('[data-a]'), a = b?.dataset.a, r = e.target.closest('.row,.scard');
       if (e.target.closest('input,select')) return;
+      if (performance.now() - (this.dragEnd || 0) < 400) return; /* the click that ends a drag */
       if (a === 'close') return this.toggle(false);
+      if (a === 'overview') return Overview.open();
       if (a === 'newTopic') { const t = Topics.create('New topic'); App.topicId = t.id; App.sceneIdx = -1; this.editing = t.id; Dock.sync(); return this.render(); }
       if (a === 'capture') return captureScene(false); if (a === 'update') return captureScene(true);
       if (a === 'addFiles') return pickFiles(); if (a === 'export') return exportLibrary();
@@ -1815,15 +1860,15 @@ const Library = {
         const key = tid ? 't' + tid : si != null ? 's' + Topics.cur().scenes[si].id : 'f' + fid;
         if (this.confirm !== key) { this.confirm = key; return this.render(); }
         this.confirm = null;
-        if (tid) { App.topics = App.topics.filter(x => x.id !== tid); if (App.topicId === tid) { App.topicId = null; App.sceneIdx = -1; } Topics.save(); }
-        else if (si != null) { Topics.cur().scenes.splice(si, 1); if (App.sceneIdx >= si) App.sceneIdx--; Topics.save(); }
+        if (tid) deleteTopic(tid);
+        else if (si != null) deleteScene(si);
         else { await FileDB.del(fid); }
         Dock.sync(); return this.render();
       }
       this.confirm = null;
       if (a === 'ren') { this.editing = tid || Topics.cur().scenes[si].id; return this.render(); }
-      if (a === 'dup' && tid) { const src = App.topics.find(x => x.id === tid); const c = clone(src); c.id = 't' + uid(); c.name = src.name + ' copy'; delete c.sample; c.scenes.forEach(s => s.id = 's' + uid()); App.topics.splice(App.topics.indexOf(src) + 1, 0, c); Topics.save(); return this.render(); }
-      if ((a === 'up' || a === 'down') && si != null) { const S = Topics.cur().scenes, j = si + (a === 'up' ? -1 : 1); if (j < 0 || j >= S.length) return; [S[si], S[j]] = [S[j], S[si]]; if (App.sceneIdx === si) App.sceneIdx = j; else if (App.sceneIdx === j) App.sceneIdx = si; Topics.save(); Dock.sync(); return this.render(); }
+      if (a === 'dup' && tid) { const src = App.topics.find(x => x.id === tid); const c = clone(src); c.id = 't' + uid(); c.name = src.name + ' copy'; delete c.sample; c.scenes.forEach((s, k) => { s.id = 's' + uid(); Thumbs.copy(src.scenes[k].id, s.id); }); App.topics.splice(App.topics.indexOf(src) + 1, 0, c); Topics.save(); return this.render(); }
+      if (a === 'dup' && si != null) { duplicateScene(si); return; }
       if (tid) { Topics.open(tid); return; }
       if (si != null) { goScene(si); return; }
       if (fid) { const rec = await FileDB.get(fid); if (rec) App.openFile(rec); }
@@ -1889,14 +1934,20 @@ const Help = { open() { $('#help').classList.add('open'); Idle.hold(true); setTi
 /* ---------- keyboard ---------- */
 function onKey(e) {
   const k = e.key;
+  if (Overview.isOpen()) return Overview.key(e);
   if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'k') { e.preventDefault(); Palette.isOpen() ? Palette.close() : Palette.open(''); return; }
   if (k === 'Escape') {
     if (Palette.isOpen()) return Palette.close(); if (Help.close()) return; if (Menu.el) return Menu.close();
+    if (Notes.close()) return;
     if (Library.isOpen()) return Library.toggle(false);
     if (App.panes[App.focus]?.view?.key?.(e)) return;
     if (Ink.mode) return Ink.set(Ink.mode); if (App.zoomed >= 0) return toggleZoom(App.zoomed); return;
   }
   if (isTyping(e) || Palette.isOpen() || $('#help').classList.contains('open')) return;
+  /* Shift+P, Shift+N and Shift+O come before the views: the whiteboard uses plain P and N for its tools, and plain O spins the globe */
+  if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && k.toLowerCase() === 'p') { e.preventDefault(); return Presenter.open(); }
+  if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && k.toLowerCase() === 'n') { e.preventDefault(); return Notes.toggle(); }
+  if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && k.toLowerCase() === 'o') { e.preventDefault(); Library.toggle(false); return Overview.toggle(); }
   const v = App.panes[App.focus]?.visible ? App.panes[App.focus].view : null;
   if (v?.key && v.key(e)) { e.preventDefault(); return; }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1936,6 +1987,382 @@ function initDrop() {
     if (/^https?:\/\//i.test(u)) openUrl(u, p);
   });
 }
+
+/* 72-scenes.js */
+/* ---------- scene thumbnails, scene operations, reordering, scene overview ---------- */
+const THUMB_W = 320;
+const roundRect = (c, x, y, w, h, r) => { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); };
+/* draw `src` (natural size sw×sh) fitted inside box [x, y, w, h] */
+function drawContain(c, src, sw, sh, [x, y, w, h]) {
+  if (!sw || !sh) return; const k = Math.min(w / sw, h / sh), dw = sw * k, dh = sh * k;
+  c.drawImage(src, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+}
+/* false for sources that would taint the thumbnail (or are empty) */
+function readable(src) { try { const t = document.createElement('canvas'); t.width = t.height = 1; const g = t.getContext('2d'); g.drawImage(src, 0, 0, 1, 1); g.getImageData(0, 0, 1, 1); return true; } catch (e) { return false; } }
+function ellipsize(c, s, max) { if (c.measureText(s).width <= max) return s; while (s.length > 1 && c.measureText(s + '…').width > max) s = s.slice(0, -1); return s.trimEnd() + '…'; }
+
+/* MapLibre clears its WebGL buffer after each frame: ask for one frame and copy it inside the 'render' event */
+function mapFrame(m) {
+  return new Promise(res => {
+    let done = false;
+    const fin = v => { if (done) return; done = true; clearTimeout(t); m.off('render', on); res(v); };
+    const on = () => {
+      try { const g = m.getCanvas(), w = Math.min(g.width, 720), o = document.createElement('canvas'); o.width = w; o.height = Math.max(1, Math.round(g.height * w / g.width)); o.getContext('2d').drawImage(g, 0, 0, o.width, o.height); fin(o); }
+      catch (e) { fin(null); }
+    };
+    const t = setTimeout(() => fin(null), 1500);
+    m.on('render', on); m.triggerRepaint();
+  });
+}
+/* what a pane can contribute as pixels; null means "draw a title card" */
+async function paneShot(v) {
+  if (!v) return null;
+  if (v.type === 'map' && v.map) {
+    const f = await mapFrame(v.map); if (!f) return null; const m = v.map, box = v.el.getBoundingClientRect();
+    return { src: f, sw: f.width, sh: f.height, box, after: (c, [x, y, w]) => (v.st.pins || []).forEach(p => { try { const q = m.project(p.ll), s = w / box.width; c.beginPath(); c.arc(x + q.x * s, y + q.y * s, 3, 0, 7); c.fillStyle = p.c || '#ff453a'; c.fill(); c.lineWidth = 1.2; c.strokeStyle = '#fff'; c.stroke(); } catch (e) { } }) };
+  }
+  if (v.type === 'board' && v.cv?.width) return { src: v.cv, sw: v.cv.width, sh: v.cv.height, box: v.cv.getBoundingClientRect() };
+  if (v.type === 'file') {
+    const cv = $('canvas', v.el), im = $('img', v.el), vd = $('video', v.el);
+    if (cv?.width) return { src: cv, sw: cv.width, sh: cv.height, box: cv.getBoundingClientRect() };
+    if (im?.complete && im.naturalWidth) return { src: im, sw: im.naturalWidth, sh: im.naturalHeight, box: im.getBoundingClientRect() };
+    if (vd && vd.readyState >= 2) return { src: vd, sw: vd.videoWidth, sh: vd.videoHeight, box: vd.getBoundingClientRect() };
+  }
+  return null;
+}
+/* Wikipedia, notes, web pages and search can't be screenshotted: draw their icon and title */
+function drawCard(c, v, kind, x, y, w, h) {
+  if (kind === 'empty') return; const m = TYPE_META[kind] || TYPE_META.empty, title = String(v?.title?.() || m.name);
+  const g = c.createRadialGradient(x + w / 2, y + h * .35, 0, x + w / 2, y + h * .35, Math.max(w, h) * .8); g.addColorStop(0, '#24242b'); g.addColorStop(1, '#141417');
+  c.fillStyle = g; c.fillRect(x, y, w, h);
+  const s = clamp(Math.min(w, h) * .26, 12, 40), text = h > s * 2.4 && w > 40, cy = y + h / 2 - (text ? s * .4 : 0);
+  c.fillStyle = m.c; roundRect(c, x + w / 2 - s / 2, cy - s / 2, s, s, s * .26); c.fill();
+  c.save(); c.translate(x + w / 2 - s * .32, cy - s * .32); c.scale(s * .64 / 24, s * .64 / 24);
+  c.strokeStyle = '#fff'; c.lineWidth = 2; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(new Path2D(IP[m.icon] || '')); c.restore();
+  if (!text) return; const fs = clamp(w * .07, 7, 12);
+  c.font = `600 ${fs}px Inter, -apple-system, system-ui, sans-serif`; c.fillStyle = 'rgba(245,245,247,.88)'; c.textAlign = 'center'; c.textBaseline = 'top';
+  c.fillText(ellipsize(c, title, w - 14), x + w / 2, cy + s / 2 + fs * .7);
+}
+/* a ~320 px JPEG of the visible panes, laid out as on the stage */
+async function stageThumb() {
+  const st = $('#stage').getBoundingClientRect(); if (st.width < 40 || st.height < 40) return null;
+  const k = THUMB_W / st.width, cv = document.createElement('canvas'); cv.width = THUMB_W; cv.height = Math.round(st.height * k);
+  const c = cv.getContext('2d'), T = r => [(r.left - st.left) * k, (r.top - st.top) * k, r.width * k, r.height * k];
+  c.fillStyle = '#050506'; c.fillRect(0, 0, cv.width, cv.height);
+  for (const p of visiblePanes()) {
+    const [x, y, w, h] = T(p.el.getBoundingClientRect()); let shot = null;
+    try { shot = await paneShot(p.view); } catch (e) { }
+    c.save(); roundRect(c, x, y, w, h, 18 * k); c.clip(); c.fillStyle = '#141417'; c.fillRect(x, y, w, h);
+    if (shot && readable(shot.src)) { const b = T(shot.box); drawContain(c, shot.src, shot.sw, shot.sh, b); shot.after?.(c, b); }
+    else drawCard(c, p.view, p.kind(), x, y, w, h);
+    c.restore();
+  }
+  return new Promise(res => { try { cv.toBlob(b => res(b), 'image/jpeg', .76); } catch (e) { res(null); } });
+}
+
+/* thumbnails live in IndexedDB (FileDB) as { id: 'thumb-<scene id>', thumb: <scene id>, blob } */
+const Thumbs = {
+  urls: new Map(), toks: new Map(),
+  key: id => 'thumb-' + id,
+  async url(id) {
+    if (this.urls.has(id)) return this.urls.get(id);
+    const r = await FileDB.get(this.key(id)); if (!r?.blob) return null;
+    if (!this.urls.has(id)) this.urls.set(id, URL.createObjectURL(r.blob));
+    return this.urls.get(id);
+  },
+  forget(id) { const u = this.urls.get(id); if (u) URL.revokeObjectURL(u); this.urls.delete(id); },
+  async put(id, blob) {
+    await FileDB.put({ id: this.key(id), thumb: id, name: '', type: 'image/jpeg', size: blob.size, added: Date.now(), blob });
+    this.forget(id); this.urls.set(id, URL.createObjectURL(blob)); this.paint(id);
+  },
+  async del(ids) { for (const id of [].concat(ids)) { this.toks.delete(id); this.forget(id); await FileDB.del(this.key(id)); } },
+  async copy(from, to) { const r = await FileDB.get(this.key(from)); if (r?.blob) await this.put(to, r.blob); },
+  /* drop thumbnails whose scene no longer exists (deleted elsewhere, older versions, closed tabs) */
+  async sweep() {
+    const keep = new Set(App.topics.flatMap(t => t.scenes.map(s => s.id)));
+    const gone = (await FileDB.all()).filter(r => r.thumb && !keep.has(r.thumb)).map(r => r.thumb);
+    if (gone.length) await this.del(gone); return gone.length;
+  },
+  style(id) { const u = this.urls.get(id); return u ? ` style="background-image:url('${u}')"` : ''; },
+  show(n, u) { n.style.backgroundImage = `url('${u}')`; n.classList.add('has'); },
+  fill(root) { $$('[data-th]', root).forEach(async n => { if (n.style.backgroundImage) return n.classList.add('has'); const u = await this.url(n.dataset.th); if (u) this.show(n, u); }); },
+  paint(id) { const u = this.urls.get(id); if (u) $$(`[data-th="${CSS.escape(id)}"]`).forEach(n => this.show(n, u)); },
+  /* wait for the layout animation, maps to finish flying and loading, and PDFs to draw */
+  async settle() {
+    await sleep(60);
+    for (let i = 0; settling() && i < 25; i++) await sleep(80);
+    await Promise.all(visiblePanes().map(p => this.ready(p.view)));
+    await sleep(120);
+  },
+  async ready(v) {
+    if (v?.type === 'map' && v.map) {
+      const m = v.map; if (m.loaded() && !m.isMoving() && m.areTilesLoaded()) return;
+      return new Promise(r => { const t = setTimeout(r, 6000); m.once('idle', () => { clearTimeout(t); r(); }); });
+    }
+    if (v?.type === 'file') for (let i = 0; i < 40 && v.st?.id && (!v.kind || (v.kind === 'pdf' && !$('canvas', v.el)) || (v.kind === 'image' && !$('img', v.el)?.complete)); i++) await sleep(100);
+  },
+  /* capture the stage for scene `id`; gives up if the presenter has moved on meanwhile */
+  async capture(id) {
+    const tok = uid(); this.toks.set(id, tok);
+    const here = () => this.toks.get(id) === tok && Topics.cur()?.scenes[App.sceneIdx]?.id === id;
+    await this.settle(); if (!here()) return false;
+    const blob = await stageThumb(); if (!blob || !here()) return false;
+    this.toks.delete(id); await this.put(id, blob); return true;
+  },
+  /* old scenes get a thumbnail the first time they are shown */
+  async ensure(id) { if (this.urls.has(id) || this.toks.has(id) || await FileDB.get(this.key(id))) return; return this.capture(id); }
+};
+/* neutral placeholder: the scene's layout glyph */
+const sceneGlyph = s => `<svg class="ph-g" viewBox="0 0 24 24" aria-hidden="true">${LAYOUT_GLYPH[s.layout] || LAYOUT_GLYPH.one}</svg>`;
+
+/* ---------- scene operations (used by the Library, the overview and tests) ---------- */
+function moveScene(from, to) {
+  const S = Topics.cur()?.scenes; if (!S || from === to || from < 0 || to < 0 || from >= S.length || to >= S.length) return false;
+  const cur = S[App.sceneIdx]; S.splice(to, 0, S.splice(from, 1)[0]); if (cur) App.sceneIdx = S.indexOf(cur);
+  Topics.save(); saveLive(); Dock.sync(); Library.render(); Overview.render(); return true;
+}
+function duplicateScene(i) {
+  const t = Topics.cur(), src = t?.scenes[i]; if (!src) return null;
+  const c = clone(src); c.id = 's' + uid(); c.name = src.name + ' copy';
+  t.scenes.splice(i + 1, 0, c); if (App.sceneIdx > i) App.sceneIdx++;
+  Thumbs.copy(src.id, c.id); Topics.save(); saveLive(); Dock.sync(); Library.render(); Overview.render();
+  toast(`Duplicated as scene ${i + 2}`); return c;
+}
+function deleteScene(i) {
+  const t = Topics.cur(), s = t?.scenes[i]; if (!s) return;
+  t.scenes.splice(i, 1); if (App.sceneIdx >= i) App.sceneIdx--;
+  Thumbs.del(s.id); Topics.save(); saveLive(); Dock.sync(); Overview.render();
+}
+function deleteTopic(id) {
+  const t = App.topics.find(x => x.id === id); if (!t) return;
+  App.topics = App.topics.filter(x => x !== t); if (App.topicId === id) { App.topicId = null; App.sceneIdx = -1; Overview.close(); }
+  Thumbs.del(t.scenes.map(s => s.id)); Topics.save(); saveLive(); Dock.sync();
+}
+/* columns in a CSS grid, from where its items wrap */
+function gridCols(g) { const it = [...(g?.children || [])].filter(n => n.offsetParent && !n.classList.contains('dragging')); if (!it.length) return 1; const top = it[0].offsetTop; return it.filter(n => Math.abs(n.offsetTop - top) < 4).length || 1; }
+
+/* ---------- drag scene cards in the Library to reorder (mouse: drag; touch: hold, then drag) ---------- */
+function initSceneDrag(L) {
+  let d = null;
+  const end = () => { if (!d) return; clearTimeout(d.timer); const was = d.on; if (was) { d.card.classList.remove('dragging'); d.card.style.cssText = ''; d.ph.remove(); L.classList.remove('sorting'); } d = null; return was; };
+  const start = () => {
+    const { card } = d, g = card.parentNode, r = card.getBoundingClientRect(), gr = g.getBoundingClientRect();
+    Object.assign(d, { on: true, g, dx: d.x - r.left, dy: d.y - r.top, ph: el('<div class="scard ph" aria-hidden="true"></div>') });
+    d.ph.style.height = r.height + 'px'; card.before(d.ph);
+    card.classList.add('dragging'); Object.assign(card.style, { width: r.width + 'px', left: r.left - gr.left + 'px', top: r.top - gr.top + 'px' });
+    L.classList.add('sorting'); navigator.vibrate?.(8);
+  };
+  const move = () => {
+    const { card, g, ph } = d, gr = g.getBoundingClientRect();
+    card.style.left = d.x - d.dx - gr.left + 'px'; card.style.top = d.y - d.dy - gr.top + 'px';
+    const over = document.elementFromPoint(d.x, d.y)?.closest('.scard');
+    if (over && over !== ph && over !== card && over.parentNode === g) { const r = over.getBoundingClientRect(); g.insertBefore(ph, d.x > r.left + r.width / 2 ? over.nextSibling : over); }
+    const sc = $('.lib-b', L), sr = sc.getBoundingClientRect();
+    if (d.y < sr.top + 40) sc.scrollTop -= 12; else if (d.y > sr.bottom - 40) sc.scrollTop += 12;
+  };
+  const drop = () => {
+    const { card, g, ph } = d, from = +card.dataset.s, name = card.querySelector('b')?.textContent || 'Scene';
+    const to = [...g.children].filter(n => n !== card && n.classList.contains('scard')).indexOf(ph);
+    end(); Library.dragEnd = performance.now();
+    if (to >= 0 && moveScene(from, to)) toast(`Moved “${name}” to position ${to + 1}`); else Library.render();
+  };
+  L.addEventListener('pointerdown', e => {
+    const card = e.target.closest('.scard'); if (!card || card.classList.contains('ph') || e.button > 0 || e.target.closest('.acts,input')) return;
+    end(); d = { card, id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, touch: e.pointerType === 'touch', on: false };
+    if (d.touch) d.timer = setTimeout(() => { if (d && !d.on) start(); }, 320);
+  });
+  addEventListener('pointermove', e => {
+    if (!d || e.pointerId !== d.id) return; d.x = e.clientX; d.y = e.clientY;
+    if (!d.on) { const far = Math.hypot(d.x - d.x0, d.y - d.y0); if (d.touch) { if (far > 8) end(); return; } if (far < 6) return; start(); }
+    e.preventDefault(); move();
+  }, { passive: false });
+  addEventListener('pointerup', e => { if (d?.id !== e.pointerId) return; if (d.on) drop(); else end(); });
+  addEventListener('pointercancel', e => { if (d?.id === e.pointerId && end()) Library.render(); });
+  /* once a touch drag has started, keep the drawer from scrolling under the finger */
+  L.addEventListener('touchmove', e => { if (d?.on) e.preventDefault(); }, { passive: false });
+  L.addEventListener('contextmenu', e => { if (d) e.preventDefault(); });
+}
+
+/* ---------- scene overview: every scene of the topic as a grid (Shift O) ---------- */
+const Overview = {
+  sel: 0,
+  init() {
+    $('#ovX').innerHTML = icon('close'); $('#ovX').onclick = () => this.close();
+    $('#overview').addEventListener('pointerdown', e => { if (e.target.id === 'overview' || e.target.classList.contains('ov-h')) this.close(); });
+    $('#ovG').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) this.go(+b.dataset.i); });
+  },
+  isOpen() { return $('#overview').classList.contains('open'); },
+  toggle() { return this.isOpen() ? this.close() : this.open(); },
+  open() {
+    const t = Topics.cur(); if (!t?.scenes.length) return toast('Open a topic with scenes first (B)', 2600);
+    Menu.close(); Palette.close(); Help.close();
+    $('#overview').classList.add('open'); Idle.hold(true); this.sel = Math.max(0, App.sceneIdx); this.render(); this.focus();
+  },
+  close() { if (!this.isOpen()) return false; $('#overview').classList.remove('open'); document.activeElement?.blur?.(); Idle.hold(false); return true; },
+  render() {
+    if (!this.isOpen()) return; const t = Topics.cur(); if (!t?.scenes.length) return this.close();
+    const had = $('#overview').contains(document.activeElement);
+    $('#ovT').textContent = t.name;
+    $('#ovS').textContent = `${t.scenes.length} scene${t.scenes.length === 1 ? '' : 's'}` + (App.sceneIdx >= 0 ? ` · on scene ${App.sceneIdx + 1}` : '');
+    $('#ovG').innerHTML = t.scenes.map((s, i) => { const on = i === App.sceneIdx; return `<button class="ovc${on ? ' on' : ''}" data-i="${i}" aria-label="${esc(`Scene ${i + 1}: ${s.name}${on ? ', current' : ''}`)}"><i class="th" data-th="${esc(s.id)}"${Thumbs.style(s.id)}>${sceneGlyph(s)}</i><span class="ovn"><span class="n">${i + 1}</span><b>${esc(s.name)}</b></span></button>`; }).join('');
+    Thumbs.fill($('#ovG'));
+    this.sel = clamp(this.sel, 0, t.scenes.length - 1); if (had) this.focus();
+  },
+  focus() { const b = $(`#ovG [data-i="${this.sel}"]`); if (!b) return; b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); },
+  go(i) { this.close(); if (i !== App.sceneIdx) goScene(i); },
+  /* all keys come here while the overview is open (see onKey) */
+  key(e) {
+    const k = e.key, n = Topics.cur()?.scenes.length || 0, f = document.activeElement?.closest?.('#ovG [data-i]');
+    if (f) this.sel = +f.dataset.i;
+    if (k === 'Escape' || (e.shiftKey && !e.metaKey && !e.ctrlKey && k.toLowerCase() === 'o')) { e.preventDefault(); return this.close(); }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const c = gridCols($('#ovG')), d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: c, ArrowUp: -c, PageDown: 1, PageUp: -1, Home: -n, End: n }[k];
+    if (d) { e.preventDefault(); this.sel = clamp(this.sel + d, 0, n - 1); return this.focus(); }
+    if (k === 'Enter' || k === ' ') { e.preventDefault(); return this.go(this.sel); }
+  }
+};
+
+/* 75-presenter.js */
+/* ---------- speaker notes: plain text on each scene (scene.notes, optional) ---------- */
+const Notes = {
+  sid: null,
+  isOpen() { return $('#notes').classList.contains('open'); },
+  scene() { return Topics.cur()?.scenes[App.sceneIdx] || null; },
+  init() {
+    const n = $('#notes'), ta = $('#notesIn');
+    $('#notesX').innerHTML = icon('close'); $('#notesX').onclick = () => this.close();
+    const save = debounce(() => this.save(), 350);
+    ta.addEventListener('input', save);
+    ta.addEventListener('blur', () => this.save());
+    ta.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.close(); } });
+    n.addEventListener('pointerdown', e => e.stopPropagation());
+  },
+  toggle(on = !this.isOpen()) { on ? this.open() : this.close(); },
+  open() { if (this.isOpen()) return $('#notesIn').focus(); Menu.close(); $('#notes').classList.add('open'); Idle.hold(true); this.sid = null; this.sync(); if (this.scene()) setTimeout(() => $('#notesIn').focus(), 30); Dock.sync(); },
+  close() { if (!this.isOpen()) return false; this.save(); $('#notes').classList.remove('open'); $('#notesIn').blur(); Idle.hold(false); Dock.sync(); return true; },
+  /* write the textarea into the scene it was opened for */
+  save() {
+    const t = Topics.cur(), sc = t?.scenes.find(s => s.id === this.sid); if (!sc) return;
+    const v = $('#notesIn').value.replace(/\s+$/, '');
+    if ((sc.notes || '') === v) return;
+    if (v) sc.notes = v; else delete sc.notes;
+    Topics.save(); Presenter.push();
+  },
+  /* follow the current scene; never overwrite what is being typed into the same scene */
+  sync() {
+    if (!this.isOpen()) return;
+    const sc = this.scene(), ta = $('#notesIn'), t = Topics.cur();
+    if (sc?.id === this.sid) return;
+    if (this.sid) this.save();
+    this.sid = sc?.id || null;
+    ta.value = sc?.notes || ''; ta.disabled = !sc;
+    ta.placeholder = sc ? 'What to say on this scene. Shown large in the presenter view.' : 'Notes belong to a scene. Save this view as a scene (S) first.';
+    $('#notesT').textContent = sc ? `Notes · ${App.sceneIdx + 1}. ${sc.name}` : 'Speaker notes';
+    $('#notesS').textContent = sc ? `${t.name} · saved with the scene` : 'No scene open';
+  }
+};
+
+/* ---------- presenter view: a second window that follows the stage ---------- */
+const PV_CHANNEL = 'stage-presenter';
+const Presenter = {
+  ch: null, win: null,
+  init() {
+    if (!('BroadcastChannel' in window)) return;
+    this.ch = new BroadcastChannel(PV_CHANNEL);
+    this.ch.onmessage = e => {
+      const m = e.data || {};
+      if (m.type === 'hello') this.push();
+      else if (m.type === 'next' || m.type === 'prev') this.step(m.type === 'next' ? 1 : -1, !!m.key);
+    };
+    addEventListener('pagehide', () => this.ch?.postMessage({ type: 'bye' }));
+  },
+  /* a clicker key flips PDF pages first, exactly like it does on the stage; buttons always change scene */
+  step(d, viaKey) {
+    const f = App.panes[App.focus], v = f?.visible ? f.view : null;
+    if (viaKey && v?.type === 'file' && v.key({ key: d > 0 ? 'PageDown' : 'PageUp' })) return;
+    stepScene(d);
+  },
+  state() {
+    const t = Topics.cur(), S = t?.scenes || [], i = App.sceneIdx, sc = S[i];
+    return { type: 'state', topic: t ? t.name : null, idx: sc ? i : -1, count: S.length, name: sc ? sc.name : null, notes: sc?.notes || '', next: sc ? S[i + 1]?.name ?? null : S[0]?.name ?? null, prev: sc ? S[i - 1]?.name ?? null : null };
+  },
+  push() { try { this.ch?.postMessage(this.state()); } catch (e) { } },
+  open() {
+    if (!this.ch) return toast('The presenter view needs a newer browser');
+    if (DESKTOP?.openPresenter) { DESKTOP.openPresenter(); return; }
+    if (this.win && !this.win.closed) { this.win.focus(); return; }
+    const w = Math.min(1200, screen.availWidth), h = Math.min(780, screen.availHeight);
+    this.win = window.open(location.pathname + location.search + '#presenter', 'stage-presenter', `popup=yes,width=${w},height=${h}`);
+    if (!this.win) return toast('Allow pop-ups for this site to open the presenter view', 3200);
+    toast('Presenter view opened. Drag it to your laptop screen', 3000);
+  }
+};
+
+/* the presenter window itself (index.html#presenter): no panes, no maps, just the speaker's script */
+const IS_PRESENTER = location.hash === '#presenter';
+const PresenterWin = {
+  st: null, run: true, acc: 0, t0: 0, z: 1, alive: false,
+  boot() {
+    document.title = 'Stage · Presenter'; document.body.classList.add('pv');
+    this.z = clamp(+store.get('pvz', 1) || 1, .6, 2);
+    const ib = (id, ic, t) => `<button class="ib" id="${id}" title="${t}" aria-label="${t}">${icon(ic)}</button>`;
+    document.body.append(el(`<div id="pv">
+      <header class="pv-top"><div class="pv-where"><span id="pvDot" class="pv-dot" title="Connection to the stage"></span><span id="pvTopic">Waiting for Stage…</span><b id="pvCount"></b></div>
+        <div class="pv-tools">${ib('pvSmaller', 'minus', 'Smaller notes (−)')}${ib('pvBigger', 'plus', 'Bigger notes (+)')}<span class="sep"></span>
+          <span id="pvTime" class="pv-time" title="Elapsed time">0:00</span>${ib('pvPause', 'pause', 'Pause the timer (T)')}${ib('pvReset', 'reset', 'Reset the timer')}</div></header>
+      <main class="pv-main glass"><h1 id="pvName"></h1><div id="pvNotes" class="pv-notes"></div></main>
+      <footer class="pv-foot"><button class="btn pv-big" id="pvPrev" title="Previous scene (←)">${icon('prev')}<span>Previous</span></button>
+        <div class="pv-next glass"><small>Next</small><b id="pvNextName"></b></div>
+        <button class="btn blue pv-big" id="pvNext" title="Next scene (→)"><span>Next</span>${icon('next')}</button></footer></div>`));
+    this.ch = new BroadcastChannel(PV_CHANNEL);
+    this.ch.onmessage = e => { const m = e.data || {}; if (m.type === 'state') { this.alive = true; this.render(m); } if (m.type === 'bye') { this.alive = false; this.render(null); } };
+    const send = (type, key) => { this.ch.postMessage({ type, key }); if (!this.alive) toast('The stage is not open. Open Stage in another window'); };
+    $('#pvNext').onclick = () => send('next'); $('#pvPrev').onclick = () => send('prev');
+    $('#pvPause').onclick = () => this.pause(); $('#pvReset').onclick = () => this.reset();
+    $('#pvBigger').onclick = () => this.zoom(.1); $('#pvSmaller').onclick = () => this.zoom(-.1);
+    addEventListener('keydown', e => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key;
+      if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(k)) { e.preventDefault(); send('next', true); }
+      else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(k)) { e.preventDefault(); send('prev', true); }
+      else if (k.toLowerCase() === 't') this.pause();
+      else if (k === '+' || k === '=') this.zoom(.1);
+      else if (k === '-') this.zoom(-.1);
+    });
+    this.t0 = performance.now(); setInterval(() => this.tick(), 250); this.tick();
+    this.zoom(0); this.render(null);
+    this.ch.postMessage({ type: 'hello' });
+  },
+  elapsed() { return this.acc + (this.run ? performance.now() - this.t0 : 0); },
+  tick() {
+    const s = Math.floor(this.elapsed() / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0');
+    $('#pvTime').textContent = h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+  },
+  pause() {
+    if (this.run) { this.acc += performance.now() - this.t0; this.run = false; } else { this.t0 = performance.now(); this.run = true; }
+    const b = $('#pvPause'); b.innerHTML = icon(this.run ? 'pause' : 'play'); b.title = this.run ? 'Pause the timer (T)' : 'Start the timer (T)'; b.setAttribute('aria-label', b.title);
+    $('#pvTime').classList.toggle('paused', !this.run); this.tick();
+  },
+  reset() { this.acc = 0; this.t0 = performance.now(); this.tick(); },
+  zoom(d) { this.z = clamp(Math.round((this.z + d) * 10) / 10, .6, 2); $('#pv').style.setProperty('--pvz', this.z); if (d) store.set('pvz', this.z); },
+  render(s) {
+    const prevName = this.st?.name, prevIdx = this.st?.idx; this.st = s;
+    $('#pvDot').classList.toggle('on', !!s);
+    const name = $('#pvName'), notes = $('#pvNotes');
+    if (!s) { $('#pvTopic').textContent = 'Waiting for Stage…'; $('#pvCount').textContent = ''; name.textContent = 'Open Stage in another window'; notes.textContent = 'This window follows the stage: it shows the scene, your notes and what comes next.'; notes.classList.add('is-blank'); $('#pvNextName').textContent = '—'; $('#pvPrev').disabled = $('#pvNext').disabled = true; return; }
+    $('#pvTopic').textContent = s.topic || 'Free stage';
+    $('#pvCount').textContent = s.idx >= 0 ? `Scene ${s.idx + 1} of ${s.count}` : s.topic ? `${s.count} scene${s.count === 1 ? '' : 's'}` : '';
+    name.textContent = s.name || (s.topic ? 'Not on a scene' : 'No topic open');
+    notes.textContent = s.notes || (s.idx >= 0 ? 'No notes for this scene. Add them on the stage with the Notes button (⇧N).' : 'Open a topic in the Library (B) on the stage.');
+    notes.classList.toggle('is-blank', !s.notes);
+    $('#pvNextName').textContent = s.next || (s.idx >= 0 ? 'End of the topic' : '—');
+    $('#pvPrev').disabled = !s.prev; $('#pvNext').disabled = !s.next;
+    if ((s.idx !== prevIdx || s.name !== prevName) && !reduceMotion()) {
+      const m = $('.pv-main'); m.classList.remove('swap'); void m.offsetWidth; m.classList.add('swap');
+      notes.scrollTop = 0;
+    } else if (s.idx !== prevIdx) notes.scrollTop = 0;
+  }
+};
 
 /* 80-samples.js */
 /* ---------- sample topics: geography, geopolitics, history (edit or delete freely) ---------- */
@@ -2002,7 +2429,7 @@ function boot() {
   App.topics = store.get('topics', null);
   const first = !App.topics; if (first) { App.topics = sampleTopics(); Topics.save(); }
   if (!IS_MAC) { $$('#help kbd, .empty kbd').forEach(k => k.textContent = k.textContent.replace('⌘', 'Ctrl+')); $$('[title]').forEach(n => n.title = n.title.replace(/⌘/g, 'Ctrl+')); }
-  Dock.init(); Palette.init(); Library.init(); Ink.init(); initDrop();
+  Dock.init(); Palette.init(); Library.init(); Ink.init(); Notes.init(); Presenter.init(); Overview.init(); initDrop();
   $('#helpOk').onclick = () => Help.close();
   $('#help').addEventListener('pointerdown', e => { if (e.target.id === 'help') Help.close(); });
   $('#bannerX').innerHTML = icon('close'); $('#bannerX').onclick = () => { $('#banner').classList.remove('show'); document.body.classList.remove('has-banner'); };
@@ -2023,6 +2450,7 @@ function boot() {
   DESKTOP?.onOpenUrl?.(u => openUrl(u));
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !DESKTOP && !/claudeusercontent|claude\.ai/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => { });
   checkNet();
+  setTimeout(() => Thumbs.sweep(), 5000);
 }
 async function checkNet() {
   const libs = !!window.maplibregl;
@@ -2035,7 +2463,7 @@ async function checkNet() {
     App.panes.forEach(p => { p.view?.syncToolbar?.(); if (p.view?.type === 'map' && /atlas|night/.test(p.view.st.style)) p.view.swapStyle(); });
   }
 }
-boot();
+if (IS_PRESENTER) PresenterWin.boot(); else boot();
 
-window.Stage = { App, Topics, goScene, setLayout, stepScene, Palette, Library, Ink };
+window.Stage = { App, Topics, goScene, setLayout, stepScene, Palette, Library, Ink, Notes, Presenter, importLibrary, Thumbs, Overview, FileDB, moveScene, duplicateScene, deleteScene, deleteTopic };
 })();

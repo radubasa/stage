@@ -25,6 +25,10 @@ A calm presenting app for explaining geography, geopolitics and history to famil
 
 **Topics and scenes:** a topic is a list of scenes. A scene remembers the layout and everything in every panel, including the map's exact view. Press → or a presentation clicker to move to the next scene: the layout changes and the map flies to the next place. PDFs flip page by page first, then the clicker moves on to the next scene.
 
+**Scenes in the Library:** scenes show as small pictures of the stage, with the current one outlined in blue. A picture is taken whenever you save or update a scene; older scenes get theirs the next time you show them. Drag a scene to reorder it (on a phone or tablet, touch and hold first), or select it and press **Alt** with the arrow keys. Each scene has Rename, Duplicate and Delete. **Shift O** opens the scene overview: every scene of the topic as a grid, so you can jump to any of them mid-talk with a click, or with the arrow keys and Enter. Pictures are kept in the browser next to your files (not in exports) and are removed with their scene or topic. Maps, whiteboards, PDFs and pictures appear as they are; Wikipedia, notes and web pages appear as a card with their title.
+
+**Speaker notes and presenter view:** every scene can carry plain-text notes (**Shift N**, or the notes button in the bar). **Shift P** opens the presenter view in a second window for your laptop screen while the stage is on the TV: the current scene and its notes in large type, the next scene, *scene x of y*, an elapsed timer with pause and reset, and big Previous/Next buttons. Arrow keys and a clicker work in either window. On the website it is a pop-up window (allow pop-ups for the site); the Windows app opens it on the other screen.
+
 **Drawing over everything:** **D** draws over the whole screen, **L** is a laser pointer, **C** clears.
 
 Sample topics included: *Red Sea shipping*, *The Black Sea*, *The European Union*, *The Silk Road*.
@@ -40,11 +44,17 @@ Sample topics included: *Red Sea shipping*, *The Black Sea*, *The European Union
 | `D`, `L`, `C` | Draw, laser, clear |
 | `S`, `Shift S` | Save view as a new scene, update the current scene |
 | `B` | Library: topics, scenes, files, backup |
+| `Shift O` | Scene overview: all scenes of the topic, jump with the arrows and Enter |
+| `Alt` + arrows | In the Library, move the selected scene |
+| `Shift N` | Speaker notes for the current scene |
+| `Shift P` | Presenter view (second window): notes, next scene, timer |
 | `G`, `O` | Globe or flat map, spin the globe |
 | `V P H A R X T N E` | Whiteboard: select, pen, highlighter, arrow, rectangle, circle, text, note, eraser |
 | `Delete`, `Ctrl Z` | Delete the selected item, undo |
 | `Esc` | Close menus, stop drawing, leave full screen |
 | `?` | Shortcuts |
+
+In the presenter window: `→` `←`, Page Down/Up, Space move the stage; `T` pauses the timer; `+` `-` change the notes size.
 
 ## Installing
 
@@ -74,6 +84,7 @@ src/js/*.js           the app, concatenated in file-name order into one script
   60-note-web.js      note panel, web page panel
   65-search.js        web search panel, desktop/browser frame helper
   70-ui.js            topics and scenes, dock, search box, library, drawing layer, keyboard, drag and drop
+  75-presenter.js     speaker notes editor, presenter view (second window, BroadcastChannel)
   80-samples.js       sample topics
   90-main.js          start-up, network check, service worker
 tools/world.js        builds the world data (Natural Earth 1:50m, label points, graticule) into build/

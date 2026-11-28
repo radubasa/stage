@@ -152,6 +152,45 @@ kbd{font:600 12.5px/1.3 var(--font);display:inline-block;padding:2px 6px;border-
 body.has-banner #toast{top:72px}
 #banner{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:45;display:none;align-items:center;gap:10px;padding:6px 6px 6px 16px;border-radius:14px;font-size:13.5px;max-width:calc(100vw - 24px)}
 #banner.show{display:flex}
+/* scene thumbnails: Library grid and the overview */
+.th{display:block;position:relative;width:100%;aspect-ratio:16/9;border-radius:11px;overflow:hidden;background:radial-gradient(90% 90% at 50% 35%,#202026,#16161a) center/cover no-repeat;box-shadow:inset 0 0 0 1px var(--line);transition:box-shadow .2s,transform .3s var(--ease)}
+.th .ph-g{position:absolute;left:50%;top:50%;width:min(30%,72px);transform:translate(-50%,-50%);fill:none;stroke:var(--ink-3);stroke-width:1.3}
+.th.has{background-size:contain;background-color:#0b0b0d}.th.has .ph-g{display:none}
+.sgrid{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px;padding:6px 6px 0}
+.scard{position:relative;min-width:0;border-radius:12px;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.scard .th:hover{box-shadow:inset 0 0 0 1px rgba(255,255,255,.24)}
+.scard.on .th{box-shadow:0 0 0 2px var(--accent)}
+.scard .th .n{position:absolute;left:6px;top:6px;min-width:20px;height:20px;padding:0 6px;border-radius:7px;background:rgba(0,0,0,.58);color:#fff;font-size:12px;font-weight:600;line-height:20px;text-align:center;font-variant-numeric:tabular-nums}
+.scard.on .th .n{background:var(--accent)}
+.sc-f{padding:6px 4px 0;min-width:0;min-height:26px}
+.sc-f b{display:block;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scard:not(.on) .sc-f b{color:var(--ink-2)}
+.sc-f input{width:100%;height:28px;border-radius:8px;border:0;background:rgba(255,255,255,.12);padding:0 8px;font-size:15px;outline:none}
+.scard .acts{position:absolute;right:5px;top:5px;display:flex;gap:1px;padding:2px;border-radius:10px;background:rgba(18,18,22,.8);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);opacity:0;transition:opacity .15s}
+.scard:hover .acts,.scard:focus-within .acts,.scard .acts:has(.danger){opacity:1}
+.scard .acts .ib{width:28px;height:28px;border-radius:8px}.scard .acts svg{width:15px;height:15px}
+.scard .acts .btn{height:28px!important;padding:0 10px;font-size:13px;border-radius:8px}
+@media (pointer:coarse){.scard.on .acts{opacity:1}.scard:not(.on) .acts{visibility:hidden}.scard .acts .ib{width:34px;height:34px}.scard .acts .btn{height:34px!important}}
+.scard.dragging{position:absolute;z-index:5;pointer-events:none;transform:scale(1.05) rotate(-1deg);filter:drop-shadow(0 16px 26px rgba(0,0,0,.55))}
+.scard.dragging .acts{display:none}
+.scard.ph{border-radius:11px;background:rgba(10,132,255,.1);box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.55);cursor:default}
+#lib.sorting{cursor:grabbing}
+#overview{position:fixed;inset:0;z-index:80;display:none;overflow:auto;padding:clamp(16px,4vw,56px) clamp(16px,4vw,56px) 40px;background:rgba(5,5,6,.72);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4)}
+#overview.open{display:block;animation:fadein .25s var(--ease)}
+.ov-h{display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:1500px;margin:0 auto 22px}
+.ov-h div{min-width:0}.ov-h h2{margin:0;font-size:28px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ov-h small{color:var(--ink-2);font-size:14.5px}
+.ov-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,calc(50% - 10px)),1fr));gap:26px 20px;max-width:1500px;margin:0 auto}
+.ovc{display:block;min-width:0;text-align:left;border-radius:14px}
+.ovc .th{border-radius:13px;box-shadow:inset 0 0 0 1px var(--line),0 10px 30px rgba(0,0,0,.4)}
+.ovc:hover .th{transform:scale(1.025)}
+.ovc.on .th{box-shadow:0 0 0 3px var(--accent),0 10px 30px rgba(0,0,0,.4)}
+.ovc:focus-visible{outline:none}.ovc:focus-visible .th{transform:scale(1.04);box-shadow:0 0 0 3px #fff,0 14px 36px rgba(0,0,0,.5)}
+.ovc.on:focus-visible .th{box-shadow:0 0 0 3px var(--accent),0 0 0 6px rgba(255,255,255,.85),0 14px 36px rgba(0,0,0,.5)}
+.ovn{display:flex;align-items:baseline;gap:9px;padding:10px 4px 0;min-width:0}
+.ovn .n{color:var(--ink-3);font-weight:600;font-size:14px;font-variant-numeric:tabular-nums;flex:none}.ovc.on .ovn .n{color:var(--accent)}
+.ovn b{font-size:15.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ov-f{max-width:1500px;margin:26px auto 0;color:var(--ink-3);font-size:13px;display:flex;gap:16px;flex-wrap:wrap}
+@media (pointer:coarse){.ov-f{display:none}}
 #help{position:fixed;inset:0;z-index:85;background:rgba(0,0,0,.5);display:none;place-items:center;padding:16px}
 #help.open{display:grid;animation:fadein .25s var(--ease)}
 .help-c{width:min(720px,100%);max-height:90vh;overflow:auto;border-radius:24px;padding:26px 28px}
@@ -295,6 +334,44 @@ webview{position:absolute;inset:0;width:100%;height:100%;border:0;display:flex}
 #bannerTxt a{color:#64d2ff;font-weight:600}
 @media (pointer:coarse){.ib{width:44px;height:44px}.tb .ib{width:44px;height:44px}}
 @media (max-width:600px){.scene-btn{width:96px;padding:0 4px}#dock .opt,#dock .dk-x,#dock>.sep:first-of-type{display:none}#dock{gap:0}}
+/* speaker notes editor */
+#notes{position:fixed;left:50%;bottom:calc(max(14px,calc(env(safe-area-inset-bottom) + 4px)) + 64px);width:min(600px,calc(100vw - 20px));z-index:46;border-radius:22px;padding:12px 14px 10px;display:flex;flex-direction:column;gap:8px;opacity:0;pointer-events:none;transform:translate(-50%,14px);transition:opacity .3s var(--ease),transform .45s var(--ease)}
+#notes.open{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
+.notes-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-left:6px}
+.notes-h div{min-width:0}.notes-h b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.notes-h small{display:block;color:var(--ink-3);font-size:12.5px}
+.notes-h .ib{width:34px;height:34px}
+#notesIn{height:min(220px,34vh);resize:vertical;border:0;border-radius:14px;background:rgba(255,255,255,.07);padding:12px 14px;font-size:17px;line-height:1.5;outline:none}
+#notesIn:focus{background:rgba(255,255,255,.1);box-shadow:0 0 0 2px var(--accent)}
+#notesIn:disabled{opacity:.6}
+.notes-f{margin:0;padding:0 6px;color:var(--ink-3);font-size:12.5px}
+.notes-f kbd{font-size:11px;padding:1px 5px}
+/* presenter window (index.html#presenter) */
+body.pv>:not(#pv):not(#toast){display:none!important}
+body.pv{overflow:auto}
+#pv{--pvz:1;position:fixed;inset:0;display:grid;grid-template-rows:auto 1fr auto;gap:16px;padding:18px 22px 22px;background:var(--bg)}
+.pv-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.pv-where{display:flex;align-items:center;gap:10px;min-width:0;font-size:17px;color:var(--ink-2)}
+.pv-where span:not(.pv-dot){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv-where b{color:var(--ink);font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pv-where b:not(:empty)::before{content:"·";color:var(--ink-3);margin-right:10px;font-weight:400}
+.pv-dot{width:9px;height:9px;border-radius:50%;background:#636366;flex:none}.pv-dot.on{background:#30d158;box-shadow:0 0 10px rgba(48,209,88,.6)}
+.pv-tools{display:flex;align-items:center;gap:2px}
+.pv-time{font-size:40px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;padding:0 10px 0 6px;min-width:3.2em;text-align:right}
+.pv-time.paused{color:#ffd60a}
+.pv-main{border-radius:26px;padding:clamp(20px,3vw,36px) clamp(22px,3.4vw,44px);display:flex;flex-direction:column;min-height:0;gap:14px}
+.pv-main.swap{animation:pvswap .38s var(--ease)}
+@keyframes pvswap{from{opacity:.25;transform:translateY(8px)}to{opacity:1;transform:none}}
+.pv-main h1{margin:0;font-size:calc(clamp(30px,3.6vw,52px) * var(--pvz));line-height:1.12;letter-spacing:-.015em}
+.pv-notes{flex:1;min-height:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:calc(clamp(22px,2.6vw,36px) * var(--pvz));line-height:1.45;font-weight:500}
+.pv-notes.is-blank{color:var(--ink-3);font-weight:400}
+.pv-foot{display:grid;grid-template-columns:minmax(150px,1fr) minmax(0,2fr) minmax(150px,1fr);gap:16px;align-items:stretch}
+.pv-big{height:auto;min-height:84px;justify-content:center;font-size:22px;border-radius:20px}
+.pv-big .i{width:28px;height:28px}
+.pv-big:disabled{opacity:.35;cursor:default}
+.pv-next{border-radius:20px;padding:12px 20px;display:flex;flex-direction:column;justify-content:center;min-width:0}
+.pv-next small{color:var(--ink-3);font-size:14px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+.pv-next b{font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:640px){#pv{padding:12px;gap:12px}.pv-foot{grid-template-columns:1fr 1fr}.pv-next{grid-column:1/-1;grid-row:1}.pv-time{font-size:30px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation:none!important}}
 </style>
 </head>
@@ -309,6 +386,8 @@ webview{position:absolute;inset:0;width:100%;height:100%;border:0;display:flex}
   <button class="scene-btn" data-act="library" id="sceneBtn"><b>Free stage</b><small>No topic open</small></button>
   <button class="ib" data-act="next" title="Next scene (→)" aria-label="Next scene"></button>
   <button class="ib dk-x" data-act="capture" title="Save this view as a scene (S)" aria-label="Save scene"></button>
+  <button class="ib dk-x" data-act="notes" title="Speaker notes for this scene (⇧N)" aria-label="Speaker notes"></button>
+  <button class="ib opt" data-act="presenter" title="Presenter view in a second window (⇧P)" aria-label="Presenter view"></button>
   <span class="sep opt"></span>
   <span id="lays" class="opt" style="display:flex;gap:2px"></span>
   <button class="ib narrow-only" data-act="layouts" title="Layout" aria-label="Layout"></button>
@@ -322,6 +401,18 @@ webview{position:absolute;inset:0;width:100%;height:100%;border:0;display:flex}
 </nav>
 
 <aside id="lib" class="glass" aria-label="Library"></aside>
+
+<div id="overview" role="dialog" aria-modal="true" aria-label="All scenes">
+  <div class="ov-h"><div><h2 id="ovT"></h2><small id="ovS"></small></div><button class="ib glass" id="ovX" title="Close (esc)" aria-label="Close the overview"></button></div>
+  <div class="ov-g" id="ovG"></div>
+  <p class="ov-f"><span><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> choose</span><span><kbd>↵</kbd> go to the scene</span><span><kbd>esc</kbd> or <kbd>⇧O</kbd> close</span></p>
+</div>
+
+<section id="notes" class="glass chrome" role="dialog" aria-label="Speaker notes">
+  <div class="notes-h"><div><b id="notesT">Speaker notes</b><small id="notesS"></small></div><button class="ib" id="notesX" title="Close (esc)" aria-label="Close notes"></button></div>
+  <textarea id="notesIn" spellcheck="true" aria-label="Notes for this scene"></textarea>
+  <p class="notes-f">Only you see these, in the presenter view (<kbd>⇧P</kbd>). Saved with the scene and in exports.</p>
+</section>
 
 <div id="palette" role="dialog" aria-label="Search">
   <div class="pal glass">
@@ -344,6 +435,10 @@ webview{position:absolute;inset:0;width:100%;height:100%;border:0;display:flex}
       <div><span>Clear drawings over the stage</span><span><kbd>C</kbd></span></div>
       <div><span>Save view as a new scene / update it</span><span><kbd>S</kbd><kbd>⇧S</kbd></span></div>
       <div><span>Library: topics, scenes, files</span><span><kbd>B</kbd></span></div>
+      <div><span>All scenes at a glance: jump to any</span><span><kbd>⇧O</kbd></span></div>
+      <div><span>Library: move the selected scene</span><span><kbd>Alt</kbd><kbd>←</kbd><kbd>→</kbd></span></div>
+      <div><span>Speaker notes for this scene</span><span><kbd>⇧N</kbd></span></div>
+      <div><span>Presenter view: notes, next scene, timer</span><span><kbd>⇧P</kbd></span></div>
       <div><span>Globe or flat map / spin the globe</span><span><kbd>G</kbd><kbd>O</kbd></span></div>
       <div><span>Whiteboard: select, pen, highlighter</span><span><kbd>V</kbd><kbd>P</kbd><kbd>H</kbd></span></div>
       <div><span>Whiteboard: arrow, rectangle, circle</span><span><kbd>A</kbd><kbd>R</kbd><kbd>X</kbd></span></div>
@@ -357,7 +452,7 @@ webview{position:absolute;inset:0;width:100%;height:100%;border:0;display:flex}
 </div>
 
 <div id="banner" class="glass chrome"><span id="bannerTxt"></span><button class="ib" id="bannerX" aria-label="Dismiss"></button></div>
-<div id="toast" class="glass"></div>
+<div id="toast" class="glass" role="status" aria-live="polite"></div>
 <input type="file" id="fileIn" multiple accept=".pdf,image/*,video/*,audio/*,.json">
 <input type="file" id="importIn" accept=".json,application/json">
 

@@ -10,9 +10,11 @@ function captureScene(update = false) {
   let t = Topics.cur(); if (!t) { t = Topics.create('New topic'); App.topicId = t.id; App.sceneIdx = -1; }
   const old = t.scenes[App.sceneIdx];
   const sc = { id: update && old ? old.id : 's' + uid(), name: update && old ? old.name : autoName(), layout: App.zoomed >= 0 ? 'one' : App.layout, ratios: clone(App.ratios), panes: App.zoomed >= 0 ? [App.panes[App.zoomed].get(), ...App.panes.filter((p, i) => i !== App.zoomed).map(p => p.get())] : App.panes.map(p => p.get()) };
+  if (update && old?.notes) sc.notes = old.notes;
   if (update && old) t.scenes[App.sceneIdx] = sc; else { t.scenes.splice(App.sceneIdx + 1, 0, sc); App.sceneIdx++; }
-  Topics.save(); Dock.sync(); Library.render(); saveLive();
+  Topics.save(); Dock.sync(); Library.render(); Overview.render(); saveLive();
   toast(update && old ? `Updated scene ${App.sceneIdx + 1}` : `Saved as scene ${App.sceneIdx + 1} of “${t.name}”`);
+  Thumbs.capture(sc.id);
 }
 function goScene(i, animate = true) {
   const t = Topics.cur(); if (!t || !t.scenes.length) return;
@@ -20,7 +22,8 @@ function goScene(i, animate = true) {
   Ink.clear(); Menu.close(); App.zoomed = -1; App.layout = LAYOUTS[sc.layout] ? sc.layout : 'one'; Object.assign(App.ratios, sc.ratios || {});
   relayout();
   (sc.panes || []).slice(0, 3).forEach((ps, k) => App.panes[k].set(ps, { animate }));
-  App.panes.forEach(p => p.refresh()); Dock.sync(); Library.render(); saveLive();
+  App.panes.forEach(p => p.refresh()); Dock.sync(); Library.render(); Overview.render(); saveLive();
+  Thumbs.ensure(sc.id);
 }
 function stepScene(d) {
   const t = Topics.cur();
@@ -31,7 +34,7 @@ function stepScene(d) {
 function importLibrary(obj) {
   let list = Array.isArray(obj) ? obj : obj?.topics ? obj.topics : obj?.scenes ? [obj] : null;
   if (!list?.length) return toast('No topics found in that file');
-  list = list.filter(t => t && Array.isArray(t.scenes)).map(t => ({ id: 't' + uid(), name: String(t.name || 'Imported topic'), scenes: t.scenes.map(s => ({ ...s, id: 's' + uid() })) }));
+  list = list.filter(t => t && Array.isArray(t.scenes)).map(t => ({ id: 't' + uid(), name: String(t.name || 'Imported topic'), scenes: t.scenes.filter(s => s && typeof s === 'object').map(s => { const o = { ...s, id: 's' + uid() }; if (typeof o.notes !== 'string' || !o.notes) delete o.notes; return o; }) }));
   App.topics.unshift(...list); Topics.save(); Library.render(); toast(`Imported ${list.length} topic${list.length > 1 ? 's' : ''}`);
 }
 function exportLibrary() {
@@ -63,7 +66,7 @@ function mapView() { const f = App.panes[App.focus]; if (f.visible && f.view?.ty
 /* ---------- dock ---------- */
 const Dock = {
   init() {
-    const d = $('#dock'), ic = { library: 'library', prev: 'prev', next: 'next', capture: 'plus', pen: 'pen', laser: 'laser', search: 'search', fullscreen: 'full', help: 'help' };
+    const d = $('#dock'), ic = { library: 'library', prev: 'prev', next: 'next', capture: 'plus', notes: 'notes', presenter: 'present', pen: 'pen', laser: 'laser', search: 'search', fullscreen: 'full', help: 'help' };
     $$('[data-act]', d).forEach(b => { if (ic[b.dataset.act] && b.classList.contains('ib')) b.innerHTML = icon(ic[b.dataset.act]); });
     $('#lays').innerHTML = LAYOUT_KEYS.map((k, i) => `<button class="ib lay" data-lay="${k}" title="${LAYOUTS[k].name} (${i + 1})" aria-label="${LAYOUTS[k].name} layout"><svg viewBox="0 0 24 24">${LAYOUT_GLYPH[k]}</svg></button>`).join('');
     d.addEventListener('click', e => {
@@ -73,6 +76,7 @@ const Dock = {
       if (a === 'capture') { const t = Topics.cur(); if (t && t.scenes[App.sceneIdx]) Menu.open(e.target.closest('button'), [{ id: 'new', text: 'Save as a new scene', icon: 'plus', k: 'S' }, { id: 'upd', text: `Update scene ${App.sceneIdx + 1}`, icon: 'check', k: '⇧S' }], id => captureScene(id === 'upd'), { up: true }); else captureScene(false); }
       if (a === 'pen') Ink.set('pen'); if (a === 'laser') Ink.set('laser'); if (a === 'search') Palette.open('');
       if (a === 'fullscreen') toggleFullscreen(); if (a === 'help') Help.open();
+      if (a === 'notes') Notes.toggle(); if (a === 'presenter') Presenter.open();
       if (a === 'layouts') Menu.open(e.target.closest('button'), LAYOUT_KEYS.map((k, i) => ({ id: k, text: LAYOUTS[k].name, k: String(i + 1), on: k === App.layout })), id => setLayout(id), { up: true });
     });
   },
@@ -83,6 +87,8 @@ const Dock = {
     $('[data-act=prev]').disabled = !t || App.sceneIdx <= 0; $('[data-act=next]').disabled = !t || App.sceneIdx >= (t?.scenes.length || 0) - 1;
     $$('#lays [data-lay]').forEach(x => x.classList.toggle('on', x.dataset.lay === App.layout && App.zoomed < 0));
     const lb = $('[data-act=layouts]'); if (lb) lb.innerHTML = `<svg viewBox="0 0 24 24" class="layg">${LAYOUT_GLYPH[App.layout]}</svg>`;
+    $('[data-act=notes]')?.classList.toggle('on', Notes.isOpen());
+    Notes.sync(); Presenter.push();
     $('[data-act=pen]').classList.toggle('on', Ink.mode === 'pen'); $('[data-act=laser]').classList.toggle('on', Ink.mode === 'laser');
   }
 };
@@ -125,6 +131,9 @@ const Palette = {
       { t: 'Atlas view', d: 'Map style', icon: 'globe', run: () => (mapView() || (App.newPane('map'), mapView()))?.setStyle('atlas') },
       { t: 'Clear drawings over the stage', d: 'Key C', icon: 'trash', run: () => Ink.clear() },
       { t: 'Save this view as a scene', d: 'Key S', icon: 'plus', run: () => captureScene(false) },
+      { t: 'Speaker notes for this scene', d: 'Shift N', icon: 'notes', run: () => Notes.open() },
+      { t: 'Scene overview', d: 'Shift O · every scene of this topic, jump to any', icon: 'grid', run: () => Overview.open() },
+      { t: 'Presenter view', d: 'Shift P · notes, next scene and a timer in a second window', icon: 'present', run: () => Presenter.open() },
       { t: 'Add files to the library', d: 'PDF, images, video', icon: 'import', run: () => pickFiles(r => r[0] && App.openFile(r[0])) },
       { t: 'Keyboard shortcuts', d: 'Key ?', icon: 'help', run: () => Help.open() }
     ].filter(a => has(a.t));
@@ -173,10 +182,14 @@ const Palette = {
 /* ---------- library drawer ---------- */
 const Library = {
   isOpen() { return $('#lib').classList.contains('open'); },
-  toggle(on = !this.isOpen()) { $('#lib').classList.toggle('open', on); Idle.hold(on); if (on) this.render(); this.confirm = null; },
+  toggle(on = !this.isOpen()) { if (on === this.isOpen()) return; $('#lib').classList.toggle('open', on); Idle.hold(on); if (on) { this.fresh = true; this.render(); } this.confirm = null; },
   async render() {
     const L = $('#lib'); if (!this.isOpen() && L.innerHTML) return;
-    const t = Topics.cur(), files = await FileDB.list(), sample = App.topics.some(x => x.sample);
+    if (L.classList.contains('sorting')) return; /* a drag is in progress; it renders when it ends */
+    const tok = this.rtok = {}, files = await FileDB.list(); if (tok !== this.rtok) return;
+    const t = Topics.cur(), sample = App.topics.some(x => x.sample);
+    /* keyboard users keep their place when the drawer redraws */
+    const fk = this.kbd ? document.activeElement?.closest?.('#lib [data-fk]')?.dataset.fk : null, fresh = this.fresh, scroll = fresh ? 0 : $('.lib-b', L)?.scrollTop || 0; this.fresh = false;
     const row = (cls, n, name, sub, acts, data) => `<div class="row ${cls}" ${data}>${n != null ? `<span class="n">${n}</span>` : ''}<div class="nm"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div><div class="acts">${acts}</div></div>`;
     const act = (a, ic, title, extra = '') => `<button class="ib ${extra}" data-a="${a}" title="${title}" aria-label="${title}">${icon(ic)}</button>`;
     const del = key => this.confirm === key ? `<button class="btn danger" data-a="del" style="height:32px">Delete?</button>` : act('del', 'trash', 'Delete');
@@ -185,8 +198,14 @@ const Library = {
         ${App.topics.map(x => this.editing === x.id ? `<div class="row on" data-t="${x.id}"><input value="${esc(x.name)}" data-edit="topic"></div>` : row(x.id === App.topicId ? 'on' : '', null, x.name, `${x.scenes.length} scene${x.scenes.length === 1 ? '' : 's'}${x.sample ? ' · sample' : ''}`, act('ren', 'edit', 'Rename') + act('dup', 'dup', 'Duplicate') + del('t' + x.id), `data-t="${x.id}"`)).join('') || '<p class="lib-note">No topics yet. A topic is a list of scenes you step through.</p>'}
         ${sample ? '<p class="lib-note">The sample topics show what scenes can do. Edit or delete them freely.</p>' : ''}
       </section>
-      ${t ? `<section class="lib-s"><h3>Scenes in “${esc(t.name)}”</h3>
-        ${t.scenes.map((s, i) => this.editing === s.id ? `<div class="row on" data-s="${i}"><span class="n">${i + 1}</span><input value="${esc(s.name)}" data-edit="scene"></div>` : row(i === App.sceneIdx ? 'on' : '', i + 1, s.name, `${LAYOUTS[s.layout]?.name || ''} · ${(s.panes || []).slice(0, LAYOUTS[s.layout]?.n || 1).map(p => TYPE_META[p.type === 'board' && p.bg === 'pitch' ? 'pitch' : p.type]?.name).join(', ')}`, act('up', 'up', 'Move up') + act('down', 'down', 'Move down') + act('ren', 'edit', 'Rename') + del('s' + s.id), `data-s="${i}"`)).join('') || '<p class="lib-note">Arrange the stage, then save it as a scene.</p>'}
+      ${t ? `<section class="lib-s"><h3>Scenes in “${esc(t.name)}”${t.scenes.length ? `<button class="ib" data-a="overview" title="All scenes (⇧O)" aria-label="Scene overview">${icon('grid')}</button>` : ''}</h3>
+        ${t.scenes.length ? `<div class="sgrid" role="list" aria-label="Scenes">${t.scenes.map((s, i) => {
+          const on = i === App.sceneIdx, kinds = (s.panes || []).slice(0, LAYOUTS[s.layout]?.n || 1).map(p => TYPE_META[p.type === 'board' && p.bg === 'pitch' ? 'pitch' : p.type]?.name).filter(Boolean).join(', ');
+          return `<div class="scard${on ? ' on' : ''}" role="listitem" data-s="${i}">
+            <button class="th" data-a="go" data-fk="th${esc(s.id)}" data-th="${esc(s.id)}"${Thumbs.style(s.id)} title="${esc(`${LAYOUTS[s.layout]?.name || ''} · ${kinds}`)}" aria-label="${esc(`Scene ${i + 1}: ${s.name}${on ? ', current' : ''}. Alt and arrow keys move it`)}">${sceneGlyph(s)}<span class="n">${i + 1}</span></button>
+            <div class="sc-f">${this.editing === s.id ? `<input value="${esc(s.name)}" data-edit="scene" aria-label="Scene name">` : `<b>${esc(s.name)}</b>`}</div>
+            <div class="acts">${act('ren', 'edit', 'Rename')}${act('dup', 'dup', 'Duplicate scene')}${del('s' + s.id)}</div></div>`;
+        }).join('')}</div><p class="lib-note">${matchMedia('(pointer: coarse)').matches ? 'Tap a scene to show it and its buttons. Touch and hold, then drag, to reorder.' : 'Drag scenes to reorder them, or use Alt and the arrow keys.'}</p>` : '<p class="lib-note">Arrange the stage, then save it as a scene.</p>'}
         <div class="btns"><button class="btn blue" data-a="capture">${icon('plus')}Save view as scene</button>${t.scenes[App.sceneIdx] ? `<button class="btn" data-a="update">Update scene ${App.sceneIdx + 1}</button>` : ''}</div>
       </section>` : ''}
       <section class="lib-s"><h3>Files <button class="ib" data-a="addFiles" title="Add files">${icon('plus')}</button></h3>
@@ -196,15 +215,34 @@ const Library = {
       <section class="lib-s"><h3>App</h3>${DESKTOP ? '<p class="lib-note">You are using the Stage app for Windows. Web pages and DuckDuckGo open inside panes.</p>' : Install.ready ? `<div class="btns"><button class="btn blue" data-a="install">${icon('import')}Install Stage as an app</button></div><p class="lib-note">Adds Stage to your Start menu or home screen, in its own window.</p>` : Install.standalone() ? '<p class="lib-note">Stage is installed as an app on this device.</p>' : `<p class="lib-note">To install: in Edge or Chrome use the install icon in the address bar; on iPhone use Share → Add to Home Screen.</p>`}</section>
       <section class="lib-s"><h3>Backup and sharing</h3><div class="btns"><button class="btn" data-a="export">${icon('export')}Export topics</button><button class="btn" data-a="import">${icon('import')}Import</button></div><p class="lib-note">Topics are saved in this browser automatically. Export makes a .json file you can keep, edit or open on another computer; files are not inside it.</p></section>
     </div>`;
+    $('.lib-b', L).scrollTop = scroll; Thumbs.fill(L);
+    const on = fresh && $('.scard.on', L), lb = $('.lib-b', L);
+    if (on) { const d = on.getBoundingClientRect().bottom - lb.getBoundingClientRect().bottom; if (d > 0) lb.scrollTop += d + 12; }
+    if (fk) $(`#lib [data-fk="${CSS.escape(fk)}"]`)?.focus();
     const inp = $('input[data-edit]', L); if (inp) { inp.focus(); inp.select(); const fin = ok => { const v = inp.value.trim(); if (ok && v) { if (inp.dataset.edit === 'topic') App.topics.find(x => x.id === this.editing).name = v; else Topics.cur().scenes.find(s => s.id === this.editing).name = v; Topics.save(); Dock.sync(); } this.editing = null; this.render(); }; inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); }; inp.onblur = () => fin(true); }
   },
   init() {
     const L = $('#lib');
     L.addEventListener('change', e => { if (e.target.dataset.a === 'lang') { App.lang = e.target.value; store.set('lang', App.lang); toast('New Wikipedia panes and search use ' + e.target.selectedOptions[0].text); } });
+    initSceneDrag(L);
+    L.addEventListener('pointerdown', () => { this.kbd = false; }, true);
+    /* scene cards: arrows move between them, Alt + arrows move the scene itself */
+    L.addEventListener('keydown', e => {
+      this.kbd = true; const th = e.target.closest?.('.scard .th'); if (!th) return;
+      const i = +th.closest('.scard').dataset.s, n = Topics.cur()?.scenes.length || 0, c = gridCols(th.closest('.sgrid'));
+      const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -c, ArrowDown: c }[e.key];
+      if (d && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault(); e.stopPropagation(); const j = clamp(i + d, 0, n - 1);
+        if (e.altKey) { if (moveScene(i, j)) toast(`Moved “${Topics.cur().scenes[j].name}” to position ${j + 1}`); }
+        else $(`.scard[data-s="${j}"] .th`, L)?.focus();
+      } else if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+    });
     L.addEventListener('click', async e => {
-      const b = e.target.closest('[data-a]'), a = b?.dataset.a, r = e.target.closest('.row');
+      const b = e.target.closest('[data-a]'), a = b?.dataset.a, r = e.target.closest('.row,.scard');
       if (e.target.closest('input,select')) return;
+      if (performance.now() - (this.dragEnd || 0) < 400) return; /* the click that ends a drag */
       if (a === 'close') return this.toggle(false);
+      if (a === 'overview') return Overview.open();
       if (a === 'newTopic') { const t = Topics.create('New topic'); App.topicId = t.id; App.sceneIdx = -1; this.editing = t.id; Dock.sync(); return this.render(); }
       if (a === 'capture') return captureScene(false); if (a === 'update') return captureScene(true);
       if (a === 'addFiles') return pickFiles(); if (a === 'export') return exportLibrary();
@@ -216,15 +254,15 @@ const Library = {
         const key = tid ? 't' + tid : si != null ? 's' + Topics.cur().scenes[si].id : 'f' + fid;
         if (this.confirm !== key) { this.confirm = key; return this.render(); }
         this.confirm = null;
-        if (tid) { App.topics = App.topics.filter(x => x.id !== tid); if (App.topicId === tid) { App.topicId = null; App.sceneIdx = -1; } Topics.save(); }
-        else if (si != null) { Topics.cur().scenes.splice(si, 1); if (App.sceneIdx >= si) App.sceneIdx--; Topics.save(); }
+        if (tid) deleteTopic(tid);
+        else if (si != null) deleteScene(si);
         else { await FileDB.del(fid); }
         Dock.sync(); return this.render();
       }
       this.confirm = null;
       if (a === 'ren') { this.editing = tid || Topics.cur().scenes[si].id; return this.render(); }
-      if (a === 'dup' && tid) { const src = App.topics.find(x => x.id === tid); const c = clone(src); c.id = 't' + uid(); c.name = src.name + ' copy'; delete c.sample; c.scenes.forEach(s => s.id = 's' + uid()); App.topics.splice(App.topics.indexOf(src) + 1, 0, c); Topics.save(); return this.render(); }
-      if ((a === 'up' || a === 'down') && si != null) { const S = Topics.cur().scenes, j = si + (a === 'up' ? -1 : 1); if (j < 0 || j >= S.length) return; [S[si], S[j]] = [S[j], S[si]]; if (App.sceneIdx === si) App.sceneIdx = j; else if (App.sceneIdx === j) App.sceneIdx = si; Topics.save(); Dock.sync(); return this.render(); }
+      if (a === 'dup' && tid) { const src = App.topics.find(x => x.id === tid); const c = clone(src); c.id = 't' + uid(); c.name = src.name + ' copy'; delete c.sample; c.scenes.forEach((s, k) => { s.id = 's' + uid(); Thumbs.copy(src.scenes[k].id, s.id); }); App.topics.splice(App.topics.indexOf(src) + 1, 0, c); Topics.save(); return this.render(); }
+      if (a === 'dup' && si != null) { duplicateScene(si); return; }
       if (tid) { Topics.open(tid); return; }
       if (si != null) { goScene(si); return; }
       if (fid) { const rec = await FileDB.get(fid); if (rec) App.openFile(rec); }
@@ -290,14 +328,20 @@ const Help = { open() { $('#help').classList.add('open'); Idle.hold(true); setTi
 /* ---------- keyboard ---------- */
 function onKey(e) {
   const k = e.key;
+  if (Overview.isOpen()) return Overview.key(e);
   if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'k') { e.preventDefault(); Palette.isOpen() ? Palette.close() : Palette.open(''); return; }
   if (k === 'Escape') {
     if (Palette.isOpen()) return Palette.close(); if (Help.close()) return; if (Menu.el) return Menu.close();
+    if (Notes.close()) return;
     if (Library.isOpen()) return Library.toggle(false);
     if (App.panes[App.focus]?.view?.key?.(e)) return;
     if (Ink.mode) return Ink.set(Ink.mode); if (App.zoomed >= 0) return toggleZoom(App.zoomed); return;
   }
   if (isTyping(e) || Palette.isOpen() || $('#help').classList.contains('open')) return;
+  /* Shift+P, Shift+N and Shift+O come before the views: the whiteboard uses plain P and N for its tools, and plain O spins the globe */
+  if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && k.toLowerCase() === 'p') { e.preventDefault(); return Presenter.open(); }
+  if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && k.toLowerCase() === 'n') { e.preventDefault(); return Notes.toggle(); }
+  if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && k.toLowerCase() === 'o') { e.preventDefault(); Library.toggle(false); return Overview.toggle(); }
   const v = App.panes[App.focus]?.visible ? App.panes[App.focus].view : null;
   if (v?.key && v.key(e)) { e.preventDefault(); return; }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
