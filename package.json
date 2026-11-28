@@ -4,12 +4,15 @@
   "private": true,
   "description": "Stage: a calm presenting app for explaining geography, geopolitics and history. Globe and maps, Wikipedia, web search, whiteboard and your files, side by side, with scenes you step through.",
   "homepage": "https://radubasa.github.io/stage/",
-  "repository": { "type": "git", "url": "https://github.com/radubasa/stage.git" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/radubasa/stage.git"
+  },
   "scripts": {
     "build": "node tools/world.js && node tools/build.js",
-    "serve": "python3 -m http.server 8080 --directory docs",
-    "test": "python3 tests/test_web.py",
-    "icons": "python3 tools/icons.py",
+    "serve": "node tools/py.js -m http.server 8080 --directory docs",
+    "test": "node tools/py.js tests/test_web.py",
+    "icons": "node tools/py.js tools/icons.py",
     "pack:win": "node installer/pack.mjs && makensis installer/installer.nsi"
   },
   "devDependencies": {

@@ -1,0 +1,11 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node tools/py.js tools/session/facts.py", "timeout": 20 }
+        ]
+      }
+    ]
+  }
+}

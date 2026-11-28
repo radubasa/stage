@@ -12,13 +12,35 @@ Owner: radubasa. He presents from a Windows laptop to a TV; phones are a second 
 4. Pin library versions. MapLibre stays on **5.24.x**: 6.x ships ES modules only and needs a loader change. pdf.js stays on **3.11.174**: 4.x and later are ES modules only.
 5. Text that comes from outside (Wikipedia, search, files, user input) goes in with `textContent` or `esc()`. Wikipedia HTML is parsed with `DOMParser` and stripped of scripts, styles and `on*` attributes before insertion (`30-wiki.js`).
 
+## Rules
+
+- Ask first before installing software, changing system/registry settings, formatting or deleting outside the repo, downloading over 1 GB, or running `git push`.
+- File and folder names are ASCII only (no ă â î ș ț). UTF-8 text inside files is fine.
+- Never hand-edit `docs/` or `docs/vendor/`: fix `src/` or `tools/build.js`. Vendor files come from pinned `node_modules` versions.
+- Every new outside data set or service gets a line in README (source, license, attribution) and in "Outside services used" below; keep it key-free and CORS-friendly.
+- Never read big files into context (`docs/app.js`, `docs/vendor/*`, `docs/data/world.js`, test logs): grep, or inspect with a script (counts, structure, a few lines).
+- Work in small steps: build, run the tests, look at the screenshots, commit after each passing step with a clear message (source + `docs/` together).
+- Unsure about a tool's flags or formats (MapLibre, pdf.js, Electron, Playwright)? Check its official docs for the pinned version first.
+- Keep it slick: every change should leave the app calm, fast and usable on the TV and on a phone. Check `tests/out/` screenshots for both.
+
+## Session economy (keep the context small; every message re-reads all of it)
+
+- One sub-step per session: work, `/handoff` (skill in `.claude/skills/handoff`), owner runs `/clear`, next session "continue per notes/status/handoff.md". The SessionStart hook (`tools/session/facts.py`) prints branch, commits, dirty files and the handoff head.
+- Settled decisions live in `notes/decisions.md`; don't re-open them unless the owner asks. (`notes/`, not `docs/`: `docs/` is wiped by every build.)
+- Grep or read line ranges before reading whole files; this file's Backlog is the plan, read only the item being worked on.
+- Long command output goes through `node tools/py.js tools/session/quiet.py -- <cmd>` (build, tests, smoke test, pack): failures + summary only, full log in `.claude/state/last_run.log`.
+- Subagents: `model: haiku` for searching/reading, `model: sonnet` for routine edits and test runs; keep the main session for design and decisions.
+- Stop background processes (servers, Electron, browsers) when a step is done.
+- When the context warning fires: finish the smallest green piece, then `/handoff`.
+
 ## Commands
 
 ```bash
 npm install
 npm run build        # node tools/world.js (Natural Earth → build/world.js) && node tools/build.js (→ docs/)
-npm run serve        # python3 -m http.server 8080 --directory docs
-npm test             # python3 tests/test_web.py  (pip install playwright; playwright install chromium; or CHROME=/path)
+npm run serve        # python -m http.server 8080 --directory docs (via tools/py.js: python3, python or py)
+npm test             # tests/test_web.py via tools/py.js (pip install playwright; playwright install chromium; or CHROME=/path)
+node tools/py.js tools/session/quiet.py -- npm test   # same, quiet: failures + summary, log in .claude/state/last_run.log
 bash tests/desktop_smoke.sh   # Linux + xvfb: starts the Electron app, checks DuckDuckGo pane (ELECTRON=/path/to/electron optional)
 npm run pack:win     # installer/pack.mjs then makensis → installer/out/Stage-Setup.exe (~118 MB; not committed)
 npm run icons        # redraw assets/icons with Pillow
@@ -32,7 +54,11 @@ npm run icons        # redraw assets/icons with Pillow
 
 **Views.** `VIEWS[type]` is a class: `constructor(host, state)`, `serialize()` (plain JSON for scenes), `apply(state, {animate})` (same type, new state: animate instead of rebuild), `title()`, optional `key(e)` (return `true` if it used the key), `syncToolbar()`, `destroy()`. Call `host.changed()` after user edits (saves live state, refreshes the title). Toolbars are `.tb.glass.chrome` at the bottom of a panel. `--tbb` lifts them above the dock when they would overlap, and container queries shrink them in narrow panels. Types: `empty`, `map`, `wiki`, `search`, `board`, `note`, `file`, `web`. `defaultState(kind)` and `TYPE_META` list them; the panel menu and the empty-panel chooser read from there.
 
-**Topics and scenes** (`70-ui.js`): a scene is `{id, name, layout, ratios, panes:[state,state,state]}`. `captureScene(update)`, `goScene(i)` and `stepScene(±1)`. Saved in `localStorage` keys `stage.topics`, `stage.live` (current stage) and `stage.lang`; a failed write shows a toast. Files and board pictures go in IndexedDB `stage-files` (`FileDB` in `00-core.js`); scenes refer to them by id. Export/import is JSON with topics only.
+**Topics and scenes** (`70-ui.js`): a scene is `{id, name, layout, ratios, panes:[state,state,state], notes?}` (`notes` is optional plain text; old scenes have none). `captureScene(update)`, `goScene(i)` and `stepScene(±1)`. Saved in `localStorage` keys `stage.topics`, `stage.live` (current stage) and `stage.lang`; a failed write shows a toast. Files and board pictures go in IndexedDB `stage-files` (`FileDB` in `00-core.js`); scenes refer to them by id. Export/import is JSON with topics only.
+
+**Scene thumbnails, reorder, overview** (`72-scenes.js`): `Thumbs` stores a ~320 px JPEG per scene in FileDB as `{id:'thumb-<scene id>', thumb:<scene id>, blob}`; `FileDB.list()` leaves these out (use `FileDB.all()` to see them). `captureScene` calls `Thumbs.capture(id)`, `goScene` calls `Thumbs.ensure(id)` (only when missing); both wait for the layout animation, map `idle` and PDF render, and give up if the stage has moved to another scene. `stageThumb()` draws each visible pane: map via one `triggerRepaint()` and a copy inside the `render` event (no `preserveDrawingBuffer`), board/PDF/image/video canvases or elements, and an icon + title card for everything else. Scene changes go through `moveScene`, `duplicateScene`, `deleteScene`, `deleteTopic` (they clean up thumbnails); `Thumbs.sweep()` removes orphans 5 s after boot. The Library scene grid reorders by drag (`initSceneDrag`: mouse after 6 px, touch after a 320 ms hold) or Alt+arrows. `Overview` (⇧O) is a full-screen grid; while it is open `onKey` hands every key to `Overview.key`.
+
+**Speaker notes and presenter view** (`75-presenter.js`): `Notes` is the glass editor above the dock (⇧N); it writes `scene.notes` of the scene it was opened on and calls `Topics.save()`. `Presenter` (main window) talks over `BroadcastChannel('stage-presenter')`: it answers `{type:'hello'}` and pushes `{type:'state', topic, idx, count, name, notes, next, prev}` from every `Dock.sync()`; `{type:'next'|'prev', key}` steps the stage (`key: true` lets a focused PDF flip pages first, like a clicker on the stage). The presenter window is the same `index.html` opened with `#presenter`: `90-main.js` runs `PresenterWin.boot()` instead of `boot()`, and `body.pv` hides everything else. Website: `window.open` (⇧P). Desktop: `stageDesktop.openPresenter()` → IPC `open-presenter` → a second `BrowserWindow` without preload, on the other display when there is one.
 
 **Choosing a panel for new content:** `targetPane(type)` prefers a visible panel of the same type, then an empty one, then a non-map panel (it never replaces the map with an article), and widens a single-map layout to `focus`.
 
@@ -58,7 +84,7 @@ npm run icons        # redraw assets/icons with Pillow
 
 - One look everywhere: dark stage `#050506`, graphite glass (`.glass`), accent `#0a84ff`, Inter/SF type. Icons are stroke paths in `IP` (`00-core.js`, 24-unit grid), used through `icon(name)`.
 - Colours for drawing are in `COLORS`/`COLOR_NAMES`. `App.color` is shared by the map tools, the board and the ink layer.
-- Every control needs a `title`. Shortcuts go in `onKey` (global) or a view's `key(e)`, and must not clash with the global keys `S D L C F B G O 1–5 / ? ← →`. List new ones in the help dialog (`#help` in the shell) and in README.
+- Every control needs a `title`. Shortcuts go in `onKey` (global) or a view's `key(e)`, and must not clash with the global keys `S D L C F B G O 1–5 / ? ← →` and `⇧P ⇧N ⇧O` (checked before views, because the board uses plain P and N). In the Library scene grid, arrows and Alt+arrows are handled on `#lib` and stopped there. List new ones in the help dialog (`#help` in the shell) and in README.
 - Use `toast()` for short feedback; never `alert/confirm/prompt` (the Claude preview blocks them). Destructive actions ask inline (Library "Delete?") or can be undone.
 - Use `reduceMotion()` for animation and keep motion purposeful.
 - Mac/PC key names: `MOD` (`⌘` or `Ctrl+`).
@@ -73,12 +99,12 @@ npm run icons        # redraw assets/icons with Pillow
 
 ## Backlog (good next steps)
 
-1. **Presenter view** on a second screen: current and next scene, speaker notes per scene, timer (`window.open` + `BroadcastChannel`; in Electron a second `BrowserWindow`).
+1. **Presenter view** follow-ups (basic version done): thumbnails of current/next scene, notes editable from the presenter window, a target duration with a warning colour.
 2. **Map storytelling:** animate a route being drawn; text labels on the map without a pin; distance measuring; arrows on routes.
 3. **Historical borders:** load GeoJSON/KML/TopoJSON files (for example from the `historical-basemaps` project) as coloured layers with a year slider.
 4. **Timeline board** with a real date scale and events placed automatically from a list; link an event to a scene.
 5. **Whiteboard:** several pages per board, lasso multi-select, snapping, layer order (front/back), copy and paste of items, an export to PNG.
-6. **Library:** scene thumbnails, drag to reorder, search inside scenes, duplicate scenes.
+6. **Library** (thumbnails, drag/keyboard reorder, duplicate and the ⇧O overview are done): search inside scenes; thumbnails in the presenter view (see 1).
 7. **Sync between website and Windows app:** a topics file in `Documents\Stage` read by the desktop app, or a GitHub Gist.
 8. **Desktop updates:** load the hosted site when online with the bundled copy as fallback, or GitHub Releases + electron-updater; code signing to remove the SmartScreen prompt.
 9. **Wikipedia:** a section list (table of contents), highlighting a sentence while talking, "add picture to board".

@@ -6,3 +6,7 @@ installer/*.exe
 tests/out/
 *.log
 .DS_Store
+__pycache__/
+*.pyc
+.claude/state/
+.claude/settings.local.json

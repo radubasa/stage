@@ -1,0 +1,14 @@
+# Settled decisions
+
+Don't re-open these unless the owner asks. One line each: date - decision - why.
+
+- 2026-11 - No frameworks, no bundler; `src/js/*.js` concatenated in file-name order into one IIFE - small, readable, no toolchain to break.
+- 2026-11 - MapLibre pinned to 5.24.x, pdf.js to 3.11.174 - newer majors are ES-module only and need a loader change.
+- 2026-11 - `docs/` is build output (wiped on every build) and is what GitHub Pages serves - so session notes live in `notes/`, not `docs/`.
+- 2026-11 - Desktop app is Electron with a `stage://app/` protocol serving a copy of `docs/` - same files as the website, webviews for sites that refuse frames.
+- 2026-11 - Website, installed web app and Windows app keep separate data; no sync yet (backlog 7).
+- 2026-11 - Scene thumbnails live in IndexedDB (`thumb-<scene id>`), not in `localStorage` - localStorage is small and synchronous.
+- 2026-11 - Presenter view is the same `index.html` opened with `#presenter`, talking over `BroadcastChannel('stage-presenter')` - no second app to maintain.
+- 2026-11 - No `alert/confirm/prompt`; destructive actions ask inline or can be undone - the Claude preview blocks dialogs, and it feels calmer.
+- 2026-11-28 - Working format: one sub-step per session, `/handoff`, owner runs `/clear`, next session continues per `notes/status/handoff.md`.
+- 2026-11-28 - `npm` scripts run Python through `tools/py.js` - on Windows `python3` is often only the Store alias.
