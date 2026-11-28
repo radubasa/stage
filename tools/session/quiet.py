@@ -26,7 +26,7 @@ def main():
     with open(LOG, 'w', encoding='utf-8') as f:
         f.write(out)
     lines = out.splitlines()
-    bad = [l for l in lines if BAD.search(l) and not re.search(r'\b0 failure', l)]
+    bad = [l for l in lines if BAD.search(l) and not l.startswith('PASS ') and not re.search(r'\b0 failure', l)]
     tail = [l for l in lines[-15:] if SUMMARY.search(l)]
     passes = sum(1 for l in lines if l.startswith('PASS '))
     for l in bad[:40]:
