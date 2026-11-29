@@ -296,7 +296,7 @@ function swapPanes(i, j) {
 
 function defaultState(kind) {
   switch (kind) {
-    case 'map': return { type: 'map', style: 'atlas', proj: 'globe', terrain: false, labels: true, cam: { center: [12, 30], zoom: 2.2, bearing: 0, pitch: 0 }, paint: {}, pins: [], routes: [], areas: [], area: null };
+    case 'map': return { type: 'map', style: 'atlas', proj: 'globe', terrain: false, labels: true, cam: { center: [12, 30], zoom: 2.2, bearing: 0, pitch: 0 }, paint: {}, pins: [], texts: [], routes: [], areas: [], area: null };
     case 'wiki': return { type: 'wiki', lang: App.lang, title: '', scroll: 0, z: 1 };
     case 'board': return { type: 'board', bg: 'white', strokes: [] };
     case 'pitch': return { type: 'board', bg: 'pitch', strokes: [], formA: '4-3-3', formB: '4-4-2', show: 'both' };
@@ -499,7 +499,7 @@ function densify(pts) {
 VIEWS.map = class {
   constructor(host, st, opts = {}) {
     this.type = 'map'; this.host = host; this.st = Object.assign(defaultState('map'), st);
-    this.tool = null; this.dash = false; this.anim = (this.st.routes || []).some(r => r.anim); this.drawP = null; this.draft = []; this.markers = []; this.hist = []; this.hoverId = null;
+    this.tool = null; this.dash = false; this.arrow = false; this.texts = []; this.anim = (this.st.routes || []).some(r => r.anim); this.drawP = null; this.draft = []; this.markers = []; this.hist = []; this.hoverId = null;
     this.el = el('<div class="map"></div>'); host.body.append(this.el);
     this.ready = new Promise(r => this._ready = r);
     if (opts.animate) this.playRoutes();
@@ -519,6 +519,8 @@ VIEWS.map = class {
        the camera it started with back into the map every frame, old panel size included, so pins and labels drift away from the map
        when a scene changes style and layout together. Restart the flight on the new camera; fixSize() catches anything left over. */
     m.on('projectiontransition', () => { const f = this.fly; if (f && m.isMoving()) { m.stop(); this.flyCam(f); } });
+    /* arrowheads on routes: one small image per route colour, made when a layer first asks for it (also after every style change) */
+    m.on('styleimagemissing', e => { if (e.id.startsWith('ov-arr-') && !m.hasImage(e.id)) m.addImage(e.id, arrowImg(e.id.slice(7)), { pixelRatio: 2 }); });
     m.on('click', e => this.onClick(e));
     m.on('mousemove', e => this.onMove(e));
     m.on('dblclick', e => { if (this.tool === 'route' || this.tool === 'poly') { e.preventDefault(); this.finishRoute(); } });
@@ -546,7 +548,7 @@ VIEWS.map = class {
     try { m.setProjection({ type: this.st.proj === 'globe' ? 'globe' : 'mercator' }); } catch (e) { }
     try { m.setSky(SKY); } catch (e) { }
     this.addOverlays(); this.syncTerrain();
-    this._ready(); this.renderPins();
+    this._ready(); this.renderPins(); this.renderTexts();
   }
   addOverlays() {
     const m = this.map, add = (id, src) => { if (!m.getSource(id)) m.addSource(id, src); };
@@ -569,6 +571,7 @@ VIEWS.map = class {
     L({ id: 'ov-route-glow', type: 'line', source: 'ov-routes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 10, 'line-blur': 7, 'line-opacity': .38 } });
     L({ id: 'ov-route', type: 'line', source: 'ov-routes', filter: ['!=', ['get', 'dash'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 3.6 } });
     L({ id: 'ov-route-dash', type: 'line', source: 'ov-routes', filter: ['==', ['get', 'dash'], true], layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 3.6, 'line-dasharray': [2.2, 1.6] } });
+    L({ id: 'ov-route-arrow', type: 'symbol', source: 'ov-routes', filter: ['==', ['get', 'arrow'], true], layout: { 'symbol-placement': 'line', 'symbol-spacing': 170, 'icon-image': ['concat', 'ov-arr-', ['get', 'c']], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map' } });
     L({ id: 'ov-draft', type: 'line', source: 'ov-draft', paint: { 'line-color': '#ffffff', 'line-width': 2.2, 'line-dasharray': [1.2, 1.2] } });
     this.applyPaint();
   }
@@ -579,7 +582,7 @@ VIEWS.map = class {
     return { type: 'FeatureCollection', features: (this.st.routes || []).map((r, i) => {
       let co = (D && D.co[i]) || densify(r.pts);
       if (D && r.anim) { const k = D.plan.find(q => q.i === i); if (k) co = cutLine(co, D.len[i], clamp((this.drawP - k.t0) / k.dt, 0, 1)); }
-      return co.length > 1 ? { type: 'Feature', id: i, properties: { c: r.c || '#0a84ff', dash: !!r.dash }, geometry: { type: 'LineString', coordinates: co } } : null;
+      return co.length > 1 ? { type: 'Feature', id: i, properties: { c: r.c || '#0a84ff', dash: !!r.dash, arrow: !!r.arrow }, geometry: { type: 'LineString', coordinates: co } } : null;
     }).filter(Boolean) };
   }
   /* routes marked `anim` draw themselves from start to end, one after another, once a scene opens:
@@ -642,6 +645,37 @@ VIEWS.map = class {
       this.markers.push(new maplibregl.Marker({ element: e, anchor: 'center' }).setLngLat(p.ll).addTo(this.map));
     });
   }
+  /* free text on the map, no pin: st.texts = [{ ll, t, c }]. Same glass look as pin labels with a colour edge; drag to move with the Text tool on */
+  renderTexts() {
+    this.texts.forEach(mk => mk.remove()); this.texts = [];
+    if (!this.map) return; const on = this.tool === 'text';
+    (this.st.texts || []).forEach((x, i) => {
+      const e = el(`<div class="mtext" style="--c:${esc(x.c || '#ffffff')}"></div>`); e.textContent = x.t || '';
+      if (x._new) { e.classList.add('new'); delete x._new; }
+      e.classList.toggle('drag', on);
+      const mk = new maplibregl.Marker({ element: e, anchor: 'center', draggable: on }).setLngLat(x.ll).addTo(this.map);
+      let moved = false;
+      mk.on('dragstart', () => { moved = true; this.snap(); });
+      mk.on('dragend', () => { const l = mk.getLngLat(); x.ll = [+l.lng.toFixed(4), +l.lat.toFixed(4)]; this.host.changed(); setTimeout(() => moved = false, 0); });
+      e.addEventListener('click', ev => { ev.stopPropagation(); if (this.tool === 'text' && !moved && e.contentEditable !== 'true') this.editText(i); });
+      e.addEventListener('dblclick', ev => { ev.stopPropagation(); this.editText(i); });
+      this.texts.push(mk);
+    });
+  }
+  editText(i, fresh) {
+    const mk = this.texts[i], x = this.st.texts?.[i]; if (!mk || !x) return; const e = mk.getElement();
+    mk.setDraggable(false); e.contentEditable = 'true'; e.focus();
+    const r = document.createRange(); r.selectNodeContents(e); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    let cancel = false;
+    const done = () => {
+      e.onblur = null; e.contentEditable = 'false'; const t = cancel && fresh ? '' : e.textContent.replace(/\s+/g, ' ').trim();
+      if (cancel && !fresh) e.textContent = x.t;
+      else if (!t) { if (fresh) this.hist.pop(); else this.snap(); this.st.texts.splice(i, 1); this.renderTexts(); if (!fresh) this.host.changed(); return; }
+      else { x.t = t; e.textContent = t; this.host.changed(); }
+      mk.setDraggable(this.tool === 'text');
+    };
+    e.onblur = done; e.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === 'Escape') { ev.preventDefault(); cancel = ev.key === 'Escape'; e.blur(); } ev.stopPropagation(); };
+  }
   editLabel(i, lbl) {
     lbl.contentEditable = 'true'; lbl.focus();
     const r = document.createRange(); r.selectNodeContents(lbl); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
@@ -649,8 +683,8 @@ VIEWS.map = class {
     lbl.onblur = done; lbl.onkeydown = e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); lbl.blur(); } e.stopPropagation(); };
   }
   /* ----- interaction ----- */
-  snap() { this.stopRoutes(); this.hist.push(clone({ paint: this.st.paint, pins: this.st.pins, routes: this.st.routes, areas: this.st.areas || [], area: this.st.area })); if (this.hist.length > 50) this.hist.shift(); }
-  undo() { const s = this.hist.pop(); if (!s) return toast('Nothing to undo'); Object.assign(this.st, s); this.applyPaint(); this.updateSources(); this.renderPins(); this.host.changed(); }
+  snap() { this.stopRoutes(); this.hist.push(clone({ paint: this.st.paint, pins: this.st.pins, texts: this.st.texts || [], routes: this.st.routes, areas: this.st.areas || [], area: this.st.area })); if (this.hist.length > 50) this.hist.shift(); }
+  undo() { const s = this.hist.pop(); if (!s) return toast('Nothing to undo'); Object.assign(this.st, s); this.applyPaint(); this.updateSources(); this.renderPins(); this.renderTexts(); this.host.changed(); }
   onClick(e) {
     const m = this.map;
     if (this.tool === 'paint') {
@@ -661,6 +695,10 @@ VIEWS.map = class {
     } else if (this.tool === 'pin') {
       this.snap(); this.st.pins.push({ ll: [+e.lngLat.lng.toFixed(4), +e.lngLat.lat.toFixed(4)], label: '', c: App.color, _new: 1 });
       this.renderPins(); const k = this.st.pins.length - 1; const lbl = $('.lbl', this.markers[k].getElement()); this.editLabel(k, lbl);
+    } else if (this.tool === 'text') {
+      if (document.activeElement?.classList.contains('mtext')) return document.activeElement.blur();
+      this.snap(); (this.st.texts = this.st.texts || []).push({ ll: [+e.lngLat.lng.toFixed(4), +e.lngLat.lat.toFixed(4)], t: '', c: App.color, _new: 1 });
+      this.renderTexts(); this.editText(this.st.texts.length - 1, true);
     } else if (this.tool === 'route' || this.tool === 'poly') {
       const p = [+e.lngLat.lng.toFixed(4), +e.lngLat.lat.toFixed(4)]; const last = this.draft[this.draft.length - 1];
       if (!last || Math.hypot(last[0] - p[0], last[1] - p[1]) > 1e-4) this.draft.push(p);
@@ -683,7 +721,7 @@ VIEWS.map = class {
   }
   finishRoute() {
     if (this.tool === 'poly') { if (this.draft.length > 2) { this.snap(); (this.st.areas = this.st.areas || []).push({ pts: this.draft, c: App.color }); this.updateSources(); this.host.changed(); toast('Area added'); } }
-    else if (this.draft.length > 1) { this.snap(); this.st.routes.push({ pts: this.draft, c: App.color, dash: this.dash, ...(this.anim ? { anim: true } : {}) }); this.updateSources(); this.host.changed(); toast('Route added'); }
+    else if (this.draft.length > 1) { this.snap(); this.st.routes.push({ pts: this.draft, c: App.color, dash: this.dash, ...(this.arrow ? { arrow: true } : {}), ...(this.anim ? { anim: true } : {}) }); this.updateSources(); this.host.changed(); toast('Route added'); }
     this.draft = []; this.map.getSource('ov-draft')?.setData(EMPTY_FC);
   }
   setTool(t) {
@@ -692,10 +730,12 @@ VIEWS.map = class {
     this.tool = this.tool === t ? null : t;
     if (this.hoverId != null) { try { this.map.setFeatureState({ source: 'ov-world', id: this.hoverId }, { hover: false }); } catch (e) { } this.hoverId = null; }
     this.el.classList.toggle('tool', !!this.tool);
+    const tx = this.tool === 'text'; this.texts.forEach(mk => { if (mk.getElement().contentEditable !== 'true') mk.setDraggable(tx); mk.getElement().classList.toggle('drag', tx); });
     if (this.map) { (this.tool === 'route' || this.tool === 'poly') ? this.map.doubleClickZoom.disable() : this.map.doubleClickZoom.enable(); }
     if (this.tool === 'route') toast('Click to add points · double-click or Enter to finish');
     if (this.tool === 'pin') toast('Click to drop a pin · double-click a label to edit');
     if (this.tool === 'paint') toast('Click countries to colour them');
+    if (this.tool === 'text') toast('Click to write on the map · Enter to finish · drag to move');
     if (this.tool === 'poly') toast('Click around an area · double-click or Enter to close it');
     this.syncToolbar();
   }
@@ -737,14 +777,15 @@ VIEWS.map = class {
     const poly = await fetchArea(p); if (poly) { this.st.area = { name: p.name, geojson: poly }; this.updateSources(); this.host.changed(); }
   }
   clearMenu(btn) {
-    Menu.open(btn, [{ id: 'paint', text: 'Clear coloured countries', icon: 'paint' }, { id: 'pins', text: 'Clear pins', icon: 'pin' }, { id: 'routes', text: 'Clear routes', icon: 'route' }, { id: 'areas', text: 'Clear drawn areas', icon: 'poly' }, { id: 'area', text: 'Clear highlighted area', icon: 'search' }, '-', { id: 'all', text: 'Clear everything', icon: 'trash' }], id => {
+    Menu.open(btn, [{ id: 'paint', text: 'Clear coloured countries', icon: 'paint' }, { id: 'pins', text: 'Clear pins', icon: 'pin' }, { id: 'routes', text: 'Clear routes', icon: 'route' }, { id: 'texts', text: 'Clear text', icon: 'text' }, { id: 'areas', text: 'Clear drawn areas', icon: 'poly' }, { id: 'area', text: 'Clear highlighted area', icon: 'search' }, '-', { id: 'all', text: 'Clear everything', icon: 'trash' }], id => {
       this.snap();
       if (id === 'paint' || id === 'all') this.st.paint = {};
       if (id === 'pins' || id === 'all') this.st.pins = [];
       if (id === 'routes' || id === 'all') this.st.routes = [];
+      if (id === 'texts' || id === 'all') this.st.texts = [];
       if (id === 'areas' || id === 'all') this.st.areas = [];
       if (id === 'area' || id === 'all') { this.st.area = null; }
-      this.applyPaint(); this.updateSources(); this.renderPins(); this.host.changed();
+      this.applyPaint(); this.updateSources(); this.renderPins(); this.renderTexts(); this.host.changed();
     }, { up: true });
   }
   /* ----- toolbar ----- */
@@ -758,7 +799,8 @@ VIEWS.map = class {
       <button class="ib" data-a="pin" title="Drop pins">${icon('pin')}</button>
       <button class="ib" data-a="route" title="Draw a route">${icon('route')}</button>
       <button class="ib" data-a="poly" title="Draw an area">${icon('poly')}</button>
-      <span class="grp" data-g="tool" hidden><span class="sep"></span><span class="grp sws"></span><button class="sw cbtn" data-a="color" title="Colour"><i></i></button><button class="ib" data-a="dash" title="Dashed route">${icon('dash')}</button><button class="ib" data-a="anim" title="Draw on entry: routes draw themselves when the scene opens">${icon('drawon')}</button><button class="ib" data-a="undo" title="Undo (${MOD}Z)">${icon('undo')}</button></span>
+      <button class="ib" data-a="text" title="Write on the map">${icon('text')}</button>
+      <span class="grp" data-g="tool" hidden><span class="sep"></span><span class="grp sws"></span><button class="sw cbtn" data-a="color" title="Colour"><i></i></button><button class="ib" data-a="dash" title="Dashed route">${icon('dash')}</button><button class="ib" data-a="arrow" title="Arrows on new routes">${icon('arrow')}</button><button class="ib" data-a="anim" title="Draw on entry: routes draw themselves when the scene opens">${icon('drawon')}</button><button class="ib" data-a="undo" title="Undo (${MOD}Z)">${icon('undo')}</button></span>
       <span class="sep"></span>
       <button class="ib" data-a="orbit" title="Spin slowly (O)">${icon('orbit')}</button>
       <button class="ib" data-a="find" title="Find a place">${icon('search')}</button>
@@ -771,8 +813,9 @@ VIEWS.map = class {
       if (a === 'style') Menu.open(b, [...Object.entries(MAP_STYLES).map(([k, v]) => ({ id: k, text: v.name + (!NET.ok && (k === 'satellite' || k === 'streets') ? ' (needs internet)' : ''), icon: k === 'satellite' ? 'sat' : k === 'streets' ? 'flat' : 'globe', on: k === this.st.style })), '-', { id: 'labels', text: this.st.labels ? 'Hide labels' : 'Show labels', icon: 'text' }], id => id === 'labels' ? this.setStyle(this.st.style, !this.st.labels) : this.setStyle(id), { up: true });
       if (a === 'proj') this.setProj(this.st.proj === 'globe' ? 'flat' : 'globe');
       if (a === 'terrain') { this.st.terrain = !this.st.terrain; this.syncTerrain(); if (this.st.terrain && this.map && this.map.getPitch() < 40) this.map.easeTo({ pitch: 62, duration: 1400 }); this.syncToolbar(); this.host.changed(); }
-      if (a === 'paint' || a === 'pin' || a === 'route' || a === 'poly') this.setTool(a);
+      if (a === 'paint' || a === 'pin' || a === 'route' || a === 'poly' || a === 'text') this.setTool(a);
       if (a === 'dash') { this.dash = !this.dash; this.syncToolbar(); }
+      if (a === 'arrow') { this.arrow = !this.arrow; this.syncToolbar(); }
       if (a === 'anim') this.setAnim(!this.anim);
       if (a === 'undo') this.undo();
       if (a === 'color') colorMenu(b, COLORS.slice(0, 6), () => this.syncToolbar());
@@ -794,8 +837,9 @@ VIEWS.map = class {
     $('span', q('style')).textContent = MAP_STYLES[this.st.style]?.name || 'Atlas';
     q('proj').innerHTML = icon(this.st.proj === 'globe' ? 'globe' : 'flat'); q('proj').title = this.st.proj === 'globe' ? 'Switch to a flat map (G)' : 'Switch to the globe (G)';
     q('terrain').classList.toggle('on', !!this.st.terrain);
-    ['paint', 'pin', 'route', 'poly'].forEach(t => q(t).classList.toggle('on', this.tool === t));
+    ['paint', 'pin', 'route', 'poly', 'text'].forEach(t => q(t).classList.toggle('on', this.tool === t));
     $('[data-g=tool]', tb).hidden = !this.tool; q('dash').hidden = this.tool !== 'route'; q('dash').classList.toggle('on', this.dash);
+    q('arrow').hidden = this.tool !== 'route'; q('arrow').classList.toggle('on', this.arrow);
     q('anim').hidden = this.tool !== 'route'; q('anim').classList.toggle('on', this.anim);
     q('orbit').classList.toggle('on', !!this.orbiting);
     $$('.sw', tb).forEach(s => s.classList.toggle('on', s.dataset.c === App.color)); q('color').style.setProperty('--c', App.color);
@@ -814,20 +858,28 @@ VIEWS.map = class {
     this.toggleOrbit(false);
     if (!this.map) return;
     if (prev.style !== this.st.style || prev.labels !== this.st.labels) this.swapStyle();
-    else { try { this.map.setProjection({ type: this.st.proj === 'globe' ? 'globe' : 'mercator' }); } catch (e) { } this.syncTerrain(); this.applyPaint(); this.updateSources(); this.renderPins(); }
+    else { try { this.map.setProjection({ type: this.st.proj === 'globe' ? 'globe' : 'mercator' }); } catch (e) { } this.syncTerrain(); this.applyPaint(); this.updateSources(); this.renderPins(); this.renderTexts(); }
     const c = this.st.cam, o = { center: c.center, zoom: this.fitZoom(c), bearing: c.bearing || 0, pitch: c.pitch || 0 };
     if (opts.animate && !reduceMotion()) this.flyCam({ ...o, speed: .7, curve: 1.42, essential: true, maxDuration: 6500 }); else this.map.jumpTo(o);
     if (opts.animate) this.playRoutes();
     this.syncToolbar();
   }
   serialize() {
-    const s = clone(this.st); (s.pins || []).forEach(p => delete p._new);
+    const s = clone(this.st); (s.pins || []).forEach(p => delete p._new); (s.texts || []).forEach(x => delete x._new);
     if (this.map) { const c = this.map.getCenter(); s.cam = { center: [+c.lng.toFixed(4), +c.lat.toFixed(4)], zoom: +this.map.getZoom().toFixed(2), bearing: +this.map.getBearing().toFixed(1), pitch: +this.map.getPitch().toFixed(1), h: Math.round(this.size()) }; }
     return s;
   }
   title() { return this.st.place || (this.st.proj === 'globe' ? 'Globe' : 'Map'); }
-  destroy() { this.drawRun = null; cancelAnimationFrame(this.drawRaf); this.toggleOrbit(false); this.ro?.disconnect(); removeEventListener('stage-settled', this.onSettled); this.markers.forEach(m => m.remove()); try { this.map?.remove(); } catch (e) { } }
+  destroy() { this.drawRun = null; cancelAnimationFrame(this.drawRaf); this.toggleOrbit(false); this.ro?.disconnect(); removeEventListener('stage-settled', this.onSettled); this.markers.forEach(m => m.remove()); this.texts.forEach(m => m.remove()); try { this.map?.remove(); } catch (e) { } }
 };
+
+/* arrowhead pointing along the line (+x), in the route's colour with a thin dark edge; 2x pixels */
+function arrowImg(c) {
+  const k = document.createElement('canvas'); k.width = k.height = 48; const g = k.getContext('2d');
+  g.beginPath(); g.moveTo(41, 24); g.lineTo(11, 8); g.lineTo(18, 24); g.lineTo(11, 40); g.closePath();
+  g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.5)'; g.stroke(); g.fillStyle = /^#[0-9a-f]{3,8}$/i.test(c) ? c : '#0a84ff'; g.fill();
+  return g.getImageData(0, 0, 48, 48);
+}
 
 /* outline of a searched place (country, region, city) from OpenStreetMap */
 async function fetchArea(p) {
@@ -2088,7 +2140,10 @@ async function paneShot(v) {
   if (!v) return null;
   if (v.type === 'map' && v.map) {
     const f = await mapFrame(v.map); if (!f) return null; const m = v.map, box = v.el.getBoundingClientRect();
-    return { src: f, sw: f.width, sh: f.height, box, after: (c, [x, y, w]) => (v.st.pins || []).forEach(p => { try { const q = m.project(p.ll), s = w / box.width; c.beginPath(); c.arc(x + q.x * s, y + q.y * s, 3, 0, 7); c.fillStyle = p.c || '#ff453a'; c.fill(); c.lineWidth = 1.2; c.strokeStyle = '#fff'; c.stroke(); } catch (e) { } }) };
+    return { src: f, sw: f.width, sh: f.height, box, after: (c, [x, y, w]) => { (v.st.pins || []).forEach(p => { try { const q = m.project(p.ll), s = w / box.width; c.beginPath(); c.arc(x + q.x * s, y + q.y * s, 3, 0, 7); c.fillStyle = p.c || '#ff453a'; c.fill(); c.lineWidth = 1.2; c.strokeStyle = '#fff'; c.stroke(); } catch (e) { } });
+      /* free map text: a small dark chip so it reads at thumbnail size */
+      (v.st.texts || []).forEach(t => { try { const q = m.project(t.ll), s = w / box.width, fs = Math.max(7, 15 * s); c.font = `600 ${fs}px Inter, sans-serif`; const tw = c.measureText(t.t).width, cx = x + q.x * s, cy = y + q.y * s;
+        c.fillStyle = 'rgba(18,18,20,.8)'; c.fillRect(cx - tw / 2 - 3, cy - fs * .7, tw + 6, fs * 1.4); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t.t, cx, cy); c.textAlign = 'start'; } catch (e) { } }); } };
   }
   if (v.type === 'board' && v.cv?.width) return { src: v.cv, sw: v.cv.width, sh: v.cv.height, box: v.cv.getBoundingClientRect() };
   if (v.type === 'file') {
@@ -2475,7 +2530,7 @@ function sampleTopics() {
     T('The Black Sea', [
       S('Six countries, one sea', 'focus', [M({ place: 'Black Sea', cam: { center: [34, 44.3], zoom: 4.5, bearing: 0, pitch: 0, h: 880 }, paint: bsPaint }), N('# The Black Sea\n- Six countries on its shores\n- **Blue:** NATO members Romania, Bulgaria and Turkey\n- One way out to the oceans: the ==Bosporus==')]),
       S('The Bosporus', 'two', [M({ style: 'satellite', place: 'Bosporus', cam: { center: [29.05, 41.1], zoom: 10, bearing: 20, pitch: 50, h: 785 }, pins: [pin([28.98, 41.01], 'Istanbul'), pin([29.12, 41.22], 'To the Black Sea', '#0a84ff')] }), W('Bosporus')]),
-      S('Who controls the straits', 'focus', [M({ place: 'Turkish Straits', cam: { center: [27.6, 40.7], zoom: 6.2, bearing: 0, pitch: 0, h: 880 }, routes: [{ pts: straits, c: '#ffd60a', dash: false }], pins: [pin([29.05, 41.12], 'Bosporus', '#ffd60a'), pin([26.45, 40.2], 'Dardanelles', '#ffd60a')] }), N('# Montreux Convention, 1936\n- Turkey controls the straits\n- Merchant ships pass freely in peacetime\n- ==Limits== on warships, above all from outside the Black Sea'), W('Montreux Convention Regarding the Regime of the Straits')]),
+      S('Who controls the straits', 'focus', [M({ place: 'Turkish Straits', cam: { center: [27.6, 40.7], zoom: 6.2, bearing: 0, pitch: 0, h: 880 }, routes: [{ pts: straits, c: '#ffd60a', dash: false, arrow: true }], texts: [{ ll: [30.4, 43.1], t: 'Black Sea', c: '#ffffff' }, { ll: [24.9, 39.2], t: 'Aegean Sea', c: '#ffffff' }], pins: [pin([29.05, 41.12], 'Bosporus', '#ffd60a'), pin([26.45, 40.2], 'Dardanelles', '#ffd60a')] }), N('# Montreux Convention, 1936\n- Turkey controls the straits\n- Merchant ships pass freely in peacetime\n- ==Limits== on warships, above all from outside the Black Sea'), W('Montreux Convention Regarding the Regime of the Straits')]),
       S('Crimea', 'two', [M({ style: 'satellite', place: 'Crimea', cam: { center: [34.2, 45.1], zoom: 7.2, bearing: 0, pitch: 30, h: 785 }, pins: [pin([33.52, 44.62], 'Sevastopol'), pin([36.55, 45.3], 'Kerch Strait', '#0a84ff')] }), W('Crimea')])
     ]),
     T('The European Union', [

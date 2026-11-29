@@ -121,7 +121,7 @@ function swapPanes(i, j) {
 
 function defaultState(kind) {
   switch (kind) {
-    case 'map': return { type: 'map', style: 'atlas', proj: 'globe', terrain: false, labels: true, cam: { center: [12, 30], zoom: 2.2, bearing: 0, pitch: 0 }, paint: {}, pins: [], routes: [], areas: [], area: null };
+    case 'map': return { type: 'map', style: 'atlas', proj: 'globe', terrain: false, labels: true, cam: { center: [12, 30], zoom: 2.2, bearing: 0, pitch: 0 }, paint: {}, pins: [], texts: [], routes: [], areas: [], area: null };
     case 'wiki': return { type: 'wiki', lang: App.lang, title: '', scroll: 0, z: 1 };
     case 'board': return { type: 'board', bg: 'white', strokes: [] };
     case 'pitch': return { type: 'board', bg: 'pitch', strokes: [], formA: '4-3-3', formB: '4-4-2', show: 'both' };

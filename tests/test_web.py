@@ -98,6 +98,41 @@ async def main():
         check(all(tg), f'"Draw on entry" toggle turns route animation off and on {tg}')
         await pg.wait_for_timeout(300)
 
+        # map text: click with the Text tool, type, Enter; Escape on a new one drops it; drag moves it; undo takes it back
+        await pg.evaluate(f"{mvw}.setTool('text')")
+        n0 = await pg.evaluate(f'({mvw}.st.texts || []).length')
+        box = await pg.evaluate(f"(() => {{ const r = {mvw}.el.getBoundingClientRect(); return [r.left + r.width * .3, r.top + r.height * .35]; }})()")
+        await pg.mouse.click(box[0], box[1]); await pg.wait_for_timeout(300)
+        await pg.keyboard.type('Arabian Sea'); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(200)
+        tx = await pg.evaluate(f"(() => {{ const v = {mvw}, t = v.st.texts; return [t.length, t[t.length - 1]?.t, v.texts.length, document.activeElement?.classList.contains('mtext') || false]; }})()")
+        check(tx[0] == n0 + 1 and tx[1] == 'Arabian Sea' and tx[2] == tx[0] and not tx[3], f'Text tool writes a label on the map {tx}')
+        await pg.mouse.click(box[0] + 160, box[1] + 120); await pg.wait_for_timeout(300); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(200)
+        check(await pg.evaluate(f'{mvw}.st.texts.length') == n0 + 1, 'Escape on a new map text drops it')
+        ll0 = await pg.evaluate(f'{mvw}.st.texts[{n0}].ll')
+        eb = await pg.evaluate(f"(() => {{ const r = {mvw}.texts[{n0}].getElement().getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()")
+        await pg.mouse.move(eb[0], eb[1]); await pg.mouse.down(); await pg.mouse.move(eb[0] + 40, eb[1] + 30, steps=6); await pg.mouse.move(eb[0] + 80, eb[1] + 60, steps=6); await pg.mouse.up(); await pg.wait_for_timeout(300)
+        ll1 = await pg.evaluate(f'{mvw}.st.texts[{n0}].ll')
+        check(ll1 != ll0 and await pg.evaluate("!document.activeElement?.classList.contains('mtext')"), f'dragging moves a map text {ll0} -> {ll1}')
+        await pg.screenshot(path=str(OUT / 'map_text.png'))
+        await pg.keyboard.press('Control+z'); await pg.wait_for_timeout(150)
+        check(await pg.evaluate(f'{mvw}.st.texts[{n0}].ll') == ll0, 'undo puts a dragged map text back')
+        await pg.keyboard.press('Control+z'); await pg.wait_for_timeout(150)
+        check(await pg.evaluate(f'[{mvw}.st.texts.length, {mvw}.texts.length]') == [n0, n0], 'undo removes a new map text')
+        await pg.evaluate(f"{mvw}.setTool('text')")
+
+        # arrows on routes: the route tool's switch marks new routes; a line-placed symbol layer draws them in the route's colour
+        ar = await pg.evaluate(f"""(() => {{ const v = {mvw}; v.setTool('route'); const b = v.tb.querySelector('[data-a=arrow]'), vis = !b.hidden; b.click();
+            v.draft = [[50, 10], [60, 15]]; v.finishRoute(); const r = v.st.routes[v.st.routes.length - 1]; v.undo(); b.click(); v.setTool('route');
+            return [vis, !!r.arrow, !!v.map.getLayer('ov-route-arrow')]; }})()""")
+        check(all(ar), f'route tool can put arrows on new routes {ar}')
+        await pg.evaluate('Stage.Topics.open(Stage.App.topics[1].id, 2)'); await pg.wait_for_timeout(1500)
+        await pg.evaluate(f"(async () => {{ const m = {mvw}.map; for (let i = 0; i < 60 && (m.isMoving() || !m.loaded()); i++) await new Promise(r => setTimeout(r, 250)); m.triggerRepaint(); await new Promise(r => m.once('idle', r)); }})()")
+        arr = await pg.evaluate(f"""(() => {{ const v = {mvw}, m = v.map; return [m.queryRenderedFeatures({{ layers: ['ov-route-arrow'] }}).length, m.hasImage('ov-arr-#ffd60a'), v.texts.length,
+            v.texts.map(t => t.getElement().textContent).join('|')]; }})()""")
+        check(arr[0] > 0 and arr[1] and arr[2] == 2, f'sample straits scene shows route arrows and two map texts {arr}')
+        await pg.screenshot(path=str(OUT / 'map_arrows.png'))
+        await pg.evaluate('Stage.Topics.open(Stage.App.topics[0].id, 0)'); await pg.wait_for_timeout(2000)
+
         # layouts animate, then settle
         for k in '12345':
             await pg.keyboard.press(k); await pg.wait_for_timeout(200)
@@ -334,6 +369,8 @@ async def main():
         await ph.route('**/*', route); pp = await ph.new_page()
         pp.on('pageerror', lambda e: errs.append(f'PHONE {e}'))
         await pp.goto(URL); await pp.wait_for_timeout(3000); await pp.screenshot(path=str(OUT / 'phone.png'))
+        await pp.evaluate('Stage.Topics.open(Stage.App.topics[1].id, 2)'); await pp.wait_for_timeout(3000); await pp.screenshot(path=str(OUT / 'phone_map_text.png'))
+        await pp.evaluate('Stage.Topics.open(Stage.App.topics[0].id, 0)'); await pp.wait_for_timeout(1500)
         await pp.evaluate('Stage.Library.toggle(true)'); await pp.wait_for_timeout(1200); await pp.screenshot(path=str(OUT / 'phone_library.png'))
         # touch: a quick swipe scrolls, a long press then drag reorders
         cdp = await ph.new_cdp_session(pp)
