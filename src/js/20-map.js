@@ -108,7 +108,11 @@ VIEWS.map = class {
     let satErr = 0;
     m.on('error', e => { if (e?.sourceId === 'sat' && !SAT_FALLBACK && NET.ok && navigator.onLine && this.st.style === 'satellite' && ++satErr > 6) { SAT_FALLBACK = true; this.swapStyle(); } });
     m.on('style.load', () => this.onStyle());
-    m.on('moveend', () => { if (!this.orbiting) this.host.changed(); });
+    m.on('moveend', () => { this.fly = null; this.fixSize(); if (!this.orbiting) this.host.changed(); });
+    /* MapLibre 5 swaps in a new camera object when a style loads (projection set-up). A flight that is already running keeps copying
+       the camera it started with back into the map every frame, old panel size included, so pins and labels drift away from the map
+       when a scene changes style and layout together. Restart the flight on the new camera; fixSize() catches anything left over. */
+    m.on('projectiontransition', () => { const f = this.fly; if (f && m.isMoving()) { m.stop(); this.flyCam(f); } });
     m.on('click', e => this.onClick(e));
     m.on('mousemove', e => this.onMove(e));
     m.on('dblclick', e => { if (this.tool === 'route' || this.tool === 'poly') { e.preventDefault(); this.finishRoute(); } });
@@ -123,6 +127,11 @@ VIEWS.map = class {
     this.onSettled = () => m.resize(); addEventListener('stage-settled', this.onSettled);
   }
   /* framing travels between screens: zoom is scaled by how big this pane is compared with when the view was saved */
+  flyCam(o) { this.fly = o; this.map.flyTo(o); }
+  fixSize() {
+    const m = this.map, tr = m?.transform, c = m?.getContainer(); if (!tr || !c || settling()) return;
+    if (Math.abs(tr.width - c.clientWidth) > 1 || Math.abs(tr.height - c.clientHeight) > 1) m.resize();
+  }
   size() { const r = this.host.rect; return r ? Math.min(r[0], r[1]) : Math.min(this.el.clientWidth, this.el.clientHeight); }
   fitZoom(c) { const cur = this.size(); return c.h && cur > 40 ? c.zoom + Math.log2(cur / c.h) : c.zoom; }
   /* ----- style & layers ----- */
@@ -281,7 +290,7 @@ VIEWS.map = class {
     if (p.extent && p.extent.length === 4) {
       const [w, n, e, s] = p.extent; const W = this.el.clientWidth, H = this.el.clientHeight, pad = Math.min(80, W / 6, H / 6);
       m.fitBounds([[w, s], [e, n]], { padding: { top: pad + 30, bottom: pad + 40, left: pad, right: pad }, maxZoom: 12, pitch: m.getPitch(), bearing: m.getBearing(), essential: true, speed: .8, curve: 1.45, ...dur });
-    } else m.flyTo({ center: [p.lng, p.lat], zoom: p.zoom ?? KIND_ZOOM[p.kind] ?? 9, speed: .8, curve: 1.45, essential: true, ...dur });
+    } else this.flyCam({ center: [p.lng, p.lat], zoom: p.zoom ?? KIND_ZOOM[p.kind] ?? 9, speed: .8, curve: 1.45, essential: true, ...dur });
     this.st.place = p.name || '';
     this.snap(); this.st.area = null; this.updateSources(); this.host.changed();
     const poly = await fetchArea(p); if (poly) { this.st.area = { name: p.name, geojson: poly }; this.updateSources(); this.host.changed(); }
@@ -356,7 +365,7 @@ VIEWS.map = class {
     if (prev.style !== this.st.style || prev.labels !== this.st.labels) this.swapStyle();
     else { try { this.map.setProjection({ type: this.st.proj === 'globe' ? 'globe' : 'mercator' }); } catch (e) { } this.syncTerrain(); this.applyPaint(); this.updateSources(); this.renderPins(); }
     const c = this.st.cam, o = { center: c.center, zoom: this.fitZoom(c), bearing: c.bearing || 0, pitch: c.pitch || 0 };
-    if (opts.animate && !reduceMotion()) this.map.flyTo({ ...o, speed: .7, curve: 1.42, essential: true, maxDuration: 6500 }); else this.map.jumpTo(o);
+    if (opts.animate && !reduceMotion()) this.flyCam({ ...o, speed: .7, curve: 1.42, essential: true, maxDuration: 6500 }); else this.map.jumpTo(o);
     this.syncToolbar();
   }
   serialize() {

@@ -53,6 +53,21 @@ async def main():
                 await pg.mouse.move(800, 420 + s); await pg.wait_for_timeout(150)
                 await pg.screenshot(path=str(OUT / f'scene_{t}_{s}.png'))
 
+        # map: a scene that changes style and layout while the camera flies keeps pins on the map (MapLibre swaps its camera on style load)
+        await pg.evaluate('Stage.Topics.open(Stage.App.topics[0].id, 0)'); await pg.wait_for_timeout(2500)
+        await pg.evaluate('Stage.goScene(2)'); await pg.wait_for_timeout(1000)
+        mv = "Stage.App.panes.find(h => h.view && h.view.map).view.map"
+        for _ in range(40):
+            if not await pg.evaluate(f'{mv}.isMoving()'): break
+            await pg.wait_for_timeout(250)
+        size = await pg.evaluate(f"(() => {{ const m = {mv}, c = m.getContainer(); return [m.transform.width, c.clientWidth, m.transform.height, c.clientHeight]; }})()")
+        check(abs(size[0] - size[1]) <= 1 and abs(size[2] - size[3]) <= 1, f'map camera size matches its panel after a style + layout change {size}')
+        await pg.evaluate(f'{mv}.jumpTo({{zoom: 3}})'); await pg.wait_for_timeout(600)
+        off = await pg.evaluate(f"""(() => {{ const m = {mv}, r = m.getContainer().getBoundingClientRect(), w = m.transform.width, cw = r.width;
+            return Stage.App.panes.find(h => h.view && h.view.map).view.markers.map(mk => {{ const e = mk.getElement().getBoundingClientRect(), p = m.project(mk.getLngLat());
+              return Math.round(Math.hypot(e.left + e.width / 2 - r.left - p.x * cw / w, e.top + e.height / 2 - r.top - p.y)); }}); }})()""")
+        check(off and max(off) <= 2, f'pins stay on their places when zooming out {off}')
+
         # layouts animate, then settle
         for k in '12345':
             await pg.keyboard.press(k); await pg.wait_for_timeout(200)
