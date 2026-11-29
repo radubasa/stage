@@ -12,3 +12,4 @@ Don't re-open these unless the owner asks. One line each: date - decision - why.
 - 2026-11 - No `alert/confirm/prompt`; destructive actions ask inline or can be undone - the Claude preview blocks dialogs, and it feels calmer.
 - 2026-11-28 - Working format: one sub-step per session, `/handoff`, owner runs `/clear`, next session continues per `notes/status/handoff.md`.
 - 2026-11-28 - `npm` scripts run Python through `tools/py.js` - on Windows `python3` is often only the Store alias.
+- 2026-11-29 - Windows rebuilds that only change the build hash (CRLF checkout) are not committed - `docs/app.js` is identical; avoids churn.
