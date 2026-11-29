@@ -13,3 +13,4 @@ Don't re-open these unless the owner asks. One line each: date - decision - why.
 - 2026-11-28 - Working format: one sub-step per session, `/handoff`, owner runs `/clear`, next session continues per `notes/status/handoff.md`.
 - 2026-11-28 - `npm` scripts run Python through `tools/py.js` - on Windows `python3` is often only the Store alias.
 - 2026-11-29 - Windows rebuilds that only change the build hash (CRLF checkout) are not committed - `docs/app.js` is identical; avoids churn.
+- 2026-11-29 - Route animation uses per-frame setData of cut lines, not line-gradient - keeps per-route colour and dashes, no lineMetrics.
