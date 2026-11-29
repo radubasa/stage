@@ -12,7 +12,7 @@
 - Tests: 80 PASS, 0 failures (7 new: write, Escape, drag, undo x2, arrow switch, sample render).
 - Checked `tests/out/map_text.png`, `map_arrows.png`, `phone_map_text.png`. On the phone the short straits route shows no arrowhead (line shorter than the symbol spacing); fine for now.
 - Uncommitted: none (after this handoff commit).
-- Pushed: no. `main` is 4 commits ahead of `origin/main`.
+- Pushed: yes (up to 2d5e942).
 
 ## Next sub-step
 Prompt 4 in `notes/prompts.md`: distance measuring tool (roadmap 4). Check the TV and phone screenshots.
@@ -23,5 +23,4 @@ Prompt 4 in `notes/prompts.md`: distance measuring tool (roadmap 4). Check the T
 - Maybe: arrows / dash toggle on an existing route by clicking it (now both only apply to new routes)
 
 ## Open questions for the owner
-- Push `main` now?
 - Should `.gitattributes` force LF for `src/`, `build/` and `docs/`? (CRLF warnings on Windows.)
