@@ -50,6 +50,7 @@ const IP = {
   hl: 'M9.5 14.5L5 19h4l2.5-2.5M9.5 14.5l7.8-7.8 3 3-7.8 7.8zM15.5 8.5l3 3',
   arrow: 'M5 19L19 5M10 5h9v9',
   dash: 'M3.5 12h3.5M10.2 12h3.6M17 12h3.5',
+  drawon: 'M3.5 19c3.5 0 4-6.5 8-6.5s4.5-6 8.5-7M16.5 3.5l3.5 2-2 3.5',
   max: 'M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5',
   min: 'M4 14h6v6M20 10h-6V4M10 14l-6.5 6.5M14 10l6.5-6.5',
   close: 'M6 6l12 12M18 6L6 18',
@@ -475,6 +476,18 @@ function gcSeg(a, b) {
   }
   return out;
 }
+/* rough length of a densified line (degrees, longitude scaled by latitude), and its first fraction f */
+function lineLen(co) { let d = 0; for (let i = 1; i < co.length; i++) d += Math.hypot((co[i][0] - co[i - 1][0]) * Math.cos(co[i][1] * Math.PI / 180), co[i][1] - co[i - 1][1]); return d; }
+function cutLine(co, total, f) {
+  if (f >= 1) return co; if (f <= 0) return [];
+  let left = total * f; const out = [co[0]];
+  for (let i = 1; i < co.length; i++) {
+    const a = co[i - 1], b = co[i], s = Math.hypot((b[0] - a[0]) * Math.cos(b[1] * Math.PI / 180), b[1] - a[1]);
+    if (s >= left) { const k = s ? left / s : 0; out.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]); return out; }
+    out.push(b); left -= s;
+  }
+  return out;
+}
 function densify(pts) {
   const out = [];
   for (let i = 0; i < pts.length - 1; i++) { const s = gcSeg(pts[i], pts[i + 1]); out.push(...(i ? s.slice(1) : s)); }
@@ -484,11 +497,12 @@ function densify(pts) {
 }
 
 VIEWS.map = class {
-  constructor(host, st) {
+  constructor(host, st, opts = {}) {
     this.type = 'map'; this.host = host; this.st = Object.assign(defaultState('map'), st);
-    this.tool = null; this.dash = false; this.draft = []; this.markers = []; this.hist = []; this.hoverId = null;
+    this.tool = null; this.dash = false; this.anim = (this.st.routes || []).some(r => r.anim); this.drawP = null; this.draft = []; this.markers = []; this.hist = []; this.hoverId = null;
     this.el = el('<div class="map"></div>'); host.body.append(this.el);
     this.ready = new Promise(r => this._ready = r);
+    if (opts.animate) this.playRoutes();
     this.buildToolbar();
     if (!window.maplibregl) { this.el.append(el('<div class="map-msg"><div><b>The map could not load</b>It needs an internet connection.</div></div>')); return; }
     const c = this.st.cam;
@@ -560,7 +574,42 @@ VIEWS.map = class {
   }
   areaFC() { return this.st.area?.geojson ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: this.st.area.geojson }] } : EMPTY_FC; }
   areasFC() { return { type: 'FeatureCollection', features: (this.st.areas || []).map(a => { const r = densify([...a.pts, a.pts[0]]); return { type: 'Feature', properties: { c: a.c || '#ff453a' }, geometry: { type: 'Polygon', coordinates: [r] } }; }) }; }
-  routesFC() { return { type: 'FeatureCollection', features: (this.st.routes || []).map((r, i) => ({ type: 'Feature', id: i, properties: { c: r.c || '#0a84ff', dash: !!r.dash }, geometry: { type: 'LineString', coordinates: densify(r.pts) } })) }; }
+  routesFC() {
+    const D = this.drawP != null && this.drawRun;
+    return { type: 'FeatureCollection', features: (this.st.routes || []).map((r, i) => {
+      let co = (D && D.co[i]) || densify(r.pts);
+      if (D && r.anim) { const k = D.plan.find(q => q.i === i); if (k) co = cutLine(co, D.len[i], clamp((this.drawP - k.t0) / k.dt, 0, 1)); }
+      return co.length > 1 ? { type: 'Feature', id: i, properties: { c: r.c || '#0a84ff', dash: !!r.dash }, geometry: { type: 'LineString', coordinates: co } } : null;
+    }).filter(Boolean) };
+  }
+  /* routes marked `anim` draw themselves from start to end, one after another, once a scene opens:
+     after the camera has landed and the layout has settled. Per-frame setData on the sliced line (line-gradient can't take the
+     per-route colour and needs lineMetrics, so it is not used). Reduced motion, or any edit, shows them complete. */
+  playRoutes() {
+    this.stopRoutes();
+    const rs = this.st.routes || []; if (!rs.some(r => r.anim) || reduceMotion()) return;
+    const co = rs.map(r => densify(r.pts)), len = co.map(lineLen), max = Math.max(...rs.map((r, i) => r.anim ? len[i] : 0)) || 1;
+    let t = 0; const plan = [];
+    rs.forEach((r, i) => { if (r.anim) { const dt = 1300 + 1700 * len[i] / max; plan.push({ i, t0: t, dt }); t += dt + 250; } });
+    const run = this.drawRun = { co, len, plan, total: t - 250 }; this.drawP = 0; this.updateSources();
+    this.routesDone = new Promise(r => run.done = r);
+    (async () => {
+      await this.ready;
+      for (let i = 0; i < 150 && this.drawRun === run && (settling() || !this.styleReady || this.map?.isMoving()); i++) await sleep(80);
+      if (this.drawRun !== run) return;
+      await sleep(200); let t0 = null;
+      const step = now => {
+        if (this.drawRun !== run) return; t0 ??= now;
+        this.drawP = now - t0; if (this.drawP >= run.total) return this.stopRoutes();
+        this.map?.getSource('ov-routes')?.setData(this.routesFC()); this.drawRaf = requestAnimationFrame(step);
+      };
+      this.drawRaf = requestAnimationFrame(step);
+    })();
+  }
+  stopRoutes() {
+    const run = this.drawRun; if (!run) return;
+    cancelAnimationFrame(this.drawRaf); this.drawRun = null; this.drawP = null; this.updateSources(); run.done?.();
+  }
   updateSources() {
     const m = this.map; if (!m?.getSource('ov-routes')) return;
     m.getSource('ov-routes').setData(this.routesFC()); m.getSource('ov-area').setData(this.areaFC()); m.getSource('ov-areas')?.setData(this.areasFC());
@@ -600,7 +649,7 @@ VIEWS.map = class {
     lbl.onblur = done; lbl.onkeydown = e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); lbl.blur(); } e.stopPropagation(); };
   }
   /* ----- interaction ----- */
-  snap() { this.hist.push(clone({ paint: this.st.paint, pins: this.st.pins, routes: this.st.routes, areas: this.st.areas || [], area: this.st.area })); if (this.hist.length > 50) this.hist.shift(); }
+  snap() { this.stopRoutes(); this.hist.push(clone({ paint: this.st.paint, pins: this.st.pins, routes: this.st.routes, areas: this.st.areas || [], area: this.st.area })); if (this.hist.length > 50) this.hist.shift(); }
   undo() { const s = this.hist.pop(); if (!s) return toast('Nothing to undo'); Object.assign(this.st, s); this.applyPaint(); this.updateSources(); this.renderPins(); this.host.changed(); }
   onClick(e) {
     const m = this.map;
@@ -634,7 +683,7 @@ VIEWS.map = class {
   }
   finishRoute() {
     if (this.tool === 'poly') { if (this.draft.length > 2) { this.snap(); (this.st.areas = this.st.areas || []).push({ pts: this.draft, c: App.color }); this.updateSources(); this.host.changed(); toast('Area added'); } }
-    else if (this.draft.length > 1) { this.snap(); this.st.routes.push({ pts: this.draft, c: App.color, dash: this.dash }); this.updateSources(); this.host.changed(); toast('Route added'); }
+    else if (this.draft.length > 1) { this.snap(); this.st.routes.push({ pts: this.draft, c: App.color, dash: this.dash, ...(this.anim ? { anim: true } : {}) }); this.updateSources(); this.host.changed(); toast('Route added'); }
     this.draft = []; this.map.getSource('ov-draft')?.setData(EMPTY_FC);
   }
   setTool(t) {
@@ -709,7 +758,7 @@ VIEWS.map = class {
       <button class="ib" data-a="pin" title="Drop pins">${icon('pin')}</button>
       <button class="ib" data-a="route" title="Draw a route">${icon('route')}</button>
       <button class="ib" data-a="poly" title="Draw an area">${icon('poly')}</button>
-      <span class="grp" data-g="tool" hidden><span class="sep"></span><span class="grp sws"></span><button class="sw cbtn" data-a="color" title="Colour"><i></i></button><button class="ib" data-a="dash" title="Dashed route">${icon('dash')}</button><button class="ib" data-a="undo" title="Undo (${MOD}Z)">${icon('undo')}</button></span>
+      <span class="grp" data-g="tool" hidden><span class="sep"></span><span class="grp sws"></span><button class="sw cbtn" data-a="color" title="Colour"><i></i></button><button class="ib" data-a="dash" title="Dashed route">${icon('dash')}</button><button class="ib" data-a="anim" title="Draw on entry: routes draw themselves when the scene opens">${icon('drawon')}</button><button class="ib" data-a="undo" title="Undo (${MOD}Z)">${icon('undo')}</button></span>
       <span class="sep"></span>
       <button class="ib" data-a="orbit" title="Spin slowly (O)">${icon('orbit')}</button>
       <button class="ib" data-a="find" title="Find a place">${icon('search')}</button>
@@ -724,6 +773,7 @@ VIEWS.map = class {
       if (a === 'terrain') { this.st.terrain = !this.st.terrain; this.syncTerrain(); if (this.st.terrain && this.map && this.map.getPitch() < 40) this.map.easeTo({ pitch: 62, duration: 1400 }); this.syncToolbar(); this.host.changed(); }
       if (a === 'paint' || a === 'pin' || a === 'route' || a === 'poly') this.setTool(a);
       if (a === 'dash') { this.dash = !this.dash; this.syncToolbar(); }
+      if (a === 'anim') this.setAnim(!this.anim);
       if (a === 'undo') this.undo();
       if (a === 'color') colorMenu(b, COLORS.slice(0, 6), () => this.syncToolbar());
       if (a === 'orbit') this.toggleOrbit();
@@ -732,6 +782,13 @@ VIEWS.map = class {
     });
     this.tb = tb; this.host.body.append(tb); this.syncToolbar();
   }
+  /* one switch per panel: every route (and the next ones drawn) draws itself on entry, or appears at once */
+  setAnim(on) {
+    this.anim = on; const rs = this.st.routes || [];
+    if (rs.length) { this.snap(); rs.forEach(r => { if (on) r.anim = true; else delete r.anim; }); this.host.changed(); }
+    toast(on ? 'Routes draw themselves when this scene opens' : 'Routes appear at once');
+    this.syncToolbar(); if (on && rs.length) this.playRoutes();
+  }
   syncToolbar() {
     const tb = this.tb; if (!tb) return; const q = a => $(`[data-a=${a}]`, tb);
     $('span', q('style')).textContent = MAP_STYLES[this.st.style]?.name || 'Atlas';
@@ -739,6 +796,7 @@ VIEWS.map = class {
     q('terrain').classList.toggle('on', !!this.st.terrain);
     ['paint', 'pin', 'route', 'poly'].forEach(t => q(t).classList.toggle('on', this.tool === t));
     $('[data-g=tool]', tb).hidden = !this.tool; q('dash').hidden = this.tool !== 'route'; q('dash').classList.toggle('on', this.dash);
+    q('anim').hidden = this.tool !== 'route'; q('anim').classList.toggle('on', this.anim);
     q('orbit').classList.toggle('on', !!this.orbiting);
     $$('.sw', tb).forEach(s => s.classList.toggle('on', s.dataset.c === App.color)); q('color').style.setProperty('--c', App.color);
   }
@@ -750,7 +808,8 @@ VIEWS.map = class {
   }
   /* ----- state ----- */
   apply(st, opts = {}) {
-    const prev = this.st; this.st = Object.assign(defaultState('map'), st); this.hist = [];
+    this.stopRoutes(); const prev = this.st; this.st = Object.assign(defaultState('map'), st); this.hist = [];
+    this.anim = (this.st.routes || []).some(r => r.anim);
     if (this.tool) this.setTool(this.tool);
     this.toggleOrbit(false);
     if (!this.map) return;
@@ -758,6 +817,7 @@ VIEWS.map = class {
     else { try { this.map.setProjection({ type: this.st.proj === 'globe' ? 'globe' : 'mercator' }); } catch (e) { } this.syncTerrain(); this.applyPaint(); this.updateSources(); this.renderPins(); }
     const c = this.st.cam, o = { center: c.center, zoom: this.fitZoom(c), bearing: c.bearing || 0, pitch: c.pitch || 0 };
     if (opts.animate && !reduceMotion()) this.flyCam({ ...o, speed: .7, curve: 1.42, essential: true, maxDuration: 6500 }); else this.map.jumpTo(o);
+    if (opts.animate) this.playRoutes();
     this.syncToolbar();
   }
   serialize() {
@@ -766,7 +826,7 @@ VIEWS.map = class {
     return s;
   }
   title() { return this.st.place || (this.st.proj === 'globe' ? 'Globe' : 'Map'); }
-  destroy() { this.toggleOrbit(false); this.ro?.disconnect(); removeEventListener('stage-settled', this.onSettled); this.markers.forEach(m => m.remove()); try { this.map?.remove(); } catch (e) { } }
+  destroy() { this.drawRun = null; cancelAnimationFrame(this.drawRaf); this.toggleOrbit(false); this.ro?.disconnect(); removeEventListener('stage-settled', this.onSettled); this.markers.forEach(m => m.remove()); try { this.map?.remove(); } catch (e) { } }
 };
 
 /* outline of a searched place (country, region, city) from OpenStreetMap */
@@ -2105,6 +2165,7 @@ const Thumbs = {
   },
   async ready(v) {
     if (v?.type === 'map' && v.map) {
+      if (v.drawRun) await Promise.race([v.routesDone, sleep(15000)]);  /* thumbnails show routes complete */
       const m = v.map; if (m.loaded() && !m.isMoving() && m.areTilesLoaded()) return;
       return new Promise(r => { const t = setTimeout(r, 6000); m.once('idle', () => { clearTimeout(t); r(); }); });
     }
@@ -2387,6 +2448,7 @@ function sampleTopics() {
   const suez = [[122.2, 30.9], [121.5, 25.8], [118.8, 23.2], [114.5, 19.5], [109.5, 10.5], [104.8, 2.0], [104.4, 1.3], [103.8, 1.18], [101.5, 2.7], [98.0, 5.8], [94.5, 6.0], [80.6, 5.4], [65.0, 12.0], [54.5, 13.0], [45.0, 12.0], [43.6, 12.42], [43.37, 12.58], [42.4, 13.5], [40.5, 16.5], [38.5, 20.5], [36.2, 24.5], [33.9, 27.6], [33.2, 28.3], [32.6, 29.6], [32.565, 29.94], [32.5, 30.1], [32.42, 30.25], [32.37, 30.38], [32.33, 30.52], [32.29, 30.58], [32.31, 30.75], [32.32, 31.0], [32.32, 31.4], [28.0, 33.2], [21.0, 34.6], [14.6, 36.3], [11.2, 37.4], [6.0, 37.6], [0.0, 37.0], [-5.0, 35.95], [-6.3, 36.0], [-9.3, 36.8], [-9.9, 39.5], [-9.8, 43.2], [-5.6, 48.6], [-2.0, 49.9], [1.4, 50.9], [3.5, 51.8], [4.0, 51.98]];
   const cape = [[80.6, 5.4], [72.0, -8.0], [62.0, -28.0], [46.0, -33.5], [30.0, -36.0], [20.0, -37.0], [16.5, -34.0], [5.0, -15.0], [-12.0, 3.0], [-20.5, 15.0], [-16.0, 24.0], [-19.0, 27.0], [-15.0, 31.5], [-10.5, 36.8], [-9.9, 39.5]];
   const seaRoutes = [{ pts: suez, c: '#0a84ff', dash: false }, { pts: cape, c: '#ffd60a', dash: true }];
+  const drawOn = (rs, which = [0, 1]) => rs.map((r, i) => which.includes(i) ? { ...r, anim: true } : r);
   const seaPins = [pin([121.47, 31.23], 'Shanghai'), pin([103.82, 1.35], 'Singapore'), pin([43.38, 12.58], 'Bab-el-Mandeb', '#ffd60a'), pin([32.35, 30.6], 'Suez Canal', '#0a84ff'), pin([18.47, -34.36], 'Cape of Good Hope', '#ffd60a'), pin([4.48, 51.92], 'Rotterdam')];
 
   /* Black Sea */
@@ -2405,10 +2467,10 @@ function sampleTopics() {
 
   return [
     T('Red Sea shipping', [
-      S('Two sea roads, Asia to Europe', 'focus', [M({ place: 'Asia to Europe', cam: { center: [62, 18], zoom: 2.25, bearing: 0, pitch: 0, h: 880 }, routes: seaRoutes, pins: seaPins }), N('# Two sea roads from Asia to Europe\n- **Via Suez:** the Red Sea, then the canal\n- **Around Africa:** past the Cape of Good Hope\n- The Cape road is thousands of km longer\n\n==Choke point:== Bab-el-Mandeb, between Yemen and Djibouti'), W('Suez Canal')]),
+      S('Two sea roads, Asia to Europe', 'focus', [M({ place: 'Asia to Europe', cam: { center: [62, 18], zoom: 2.25, bearing: 0, pitch: 0, h: 880 }, routes: drawOn(seaRoutes), pins: seaPins }), N('# Two sea roads from Asia to Europe\n- **Via Suez:** the Red Sea, then the canal\n- **Around Africa:** past the Cape of Good Hope\n- The Cape road is thousands of km longer\n\n==Choke point:== Bab-el-Mandeb, between Yemen and Djibouti'), W('Suez Canal')]),
       S('Bab-el-Mandeb', 'two', [M({ style: 'satellite', place: 'Bab-el-Mandeb', cam: { center: [43.35, 12.62], zoom: 8.1, bearing: -20, pitch: 50, h: 785 }, routes: seaRoutes, pins: [pin([43.62, 12.86], 'Yemen'), pin([43.18, 12.36], 'Djibouti')] }), W('Bab-el-Mandeb')]),
       S('The Suez Canal', 'two', [M({ style: 'satellite', place: 'Suez Canal', cam: { center: [32.42, 30.45], zoom: 8.3, bearing: 0, pitch: 45, h: 785 }, routes: seaRoutes, pins: [pin([32.3, 31.26], 'Port Said', '#0a84ff'), pin([32.27, 30.6], 'Ismailia', '#0a84ff'), pin([32.55, 29.97], 'Suez', '#0a84ff')] }), W('Suez Canal')]),
-      S('The long way round', 'focus', [M({ place: 'Around Africa', cam: { center: [32, -2], zoom: 2.15, bearing: 0, pitch: 0, h: 880 }, routes: seaRoutes, pins: seaPins }), W('Cape of Good Hope')])
+      S('The long way round', 'focus', [M({ place: 'Around Africa', cam: { center: [32, -2], zoom: 2.15, bearing: 0, pitch: 0, h: 880 }, routes: drawOn(seaRoutes, [1]), pins: seaPins }), W('Cape of Good Hope')])
     ]),
     T('The Black Sea', [
       S('Six countries, one sea', 'focus', [M({ place: 'Black Sea', cam: { center: [34, 44.3], zoom: 4.5, bearing: 0, pitch: 0, h: 880 }, paint: bsPaint }), N('# The Black Sea\n- Six countries on its shores\n- **Blue:** NATO members Romania, Bulgaria and Turkey\n- One way out to the oceans: the ==Bosporus==')]),

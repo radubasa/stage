@@ -83,6 +83,18 @@ function gcSeg(a, b) {
   }
   return out;
 }
+/* rough length of a densified line (degrees, longitude scaled by latitude), and its first fraction f */
+function lineLen(co) { let d = 0; for (let i = 1; i < co.length; i++) d += Math.hypot((co[i][0] - co[i - 1][0]) * Math.cos(co[i][1] * Math.PI / 180), co[i][1] - co[i - 1][1]); return d; }
+function cutLine(co, total, f) {
+  if (f >= 1) return co; if (f <= 0) return [];
+  let left = total * f; const out = [co[0]];
+  for (let i = 1; i < co.length; i++) {
+    const a = co[i - 1], b = co[i], s = Math.hypot((b[0] - a[0]) * Math.cos(b[1] * Math.PI / 180), b[1] - a[1]);
+    if (s >= left) { const k = s ? left / s : 0; out.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]); return out; }
+    out.push(b); left -= s;
+  }
+  return out;
+}
 function densify(pts) {
   const out = [];
   for (let i = 0; i < pts.length - 1; i++) { const s = gcSeg(pts[i], pts[i + 1]); out.push(...(i ? s.slice(1) : s)); }
@@ -92,11 +104,12 @@ function densify(pts) {
 }
 
 VIEWS.map = class {
-  constructor(host, st) {
+  constructor(host, st, opts = {}) {
     this.type = 'map'; this.host = host; this.st = Object.assign(defaultState('map'), st);
-    this.tool = null; this.dash = false; this.draft = []; this.markers = []; this.hist = []; this.hoverId = null;
+    this.tool = null; this.dash = false; this.anim = (this.st.routes || []).some(r => r.anim); this.drawP = null; this.draft = []; this.markers = []; this.hist = []; this.hoverId = null;
     this.el = el('<div class="map"></div>'); host.body.append(this.el);
     this.ready = new Promise(r => this._ready = r);
+    if (opts.animate) this.playRoutes();
     this.buildToolbar();
     if (!window.maplibregl) { this.el.append(el('<div class="map-msg"><div><b>The map could not load</b>It needs an internet connection.</div></div>')); return; }
     const c = this.st.cam;
@@ -168,7 +181,42 @@ VIEWS.map = class {
   }
   areaFC() { return this.st.area?.geojson ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: this.st.area.geojson }] } : EMPTY_FC; }
   areasFC() { return { type: 'FeatureCollection', features: (this.st.areas || []).map(a => { const r = densify([...a.pts, a.pts[0]]); return { type: 'Feature', properties: { c: a.c || '#ff453a' }, geometry: { type: 'Polygon', coordinates: [r] } }; }) }; }
-  routesFC() { return { type: 'FeatureCollection', features: (this.st.routes || []).map((r, i) => ({ type: 'Feature', id: i, properties: { c: r.c || '#0a84ff', dash: !!r.dash }, geometry: { type: 'LineString', coordinates: densify(r.pts) } })) }; }
+  routesFC() {
+    const D = this.drawP != null && this.drawRun;
+    return { type: 'FeatureCollection', features: (this.st.routes || []).map((r, i) => {
+      let co = (D && D.co[i]) || densify(r.pts);
+      if (D && r.anim) { const k = D.plan.find(q => q.i === i); if (k) co = cutLine(co, D.len[i], clamp((this.drawP - k.t0) / k.dt, 0, 1)); }
+      return co.length > 1 ? { type: 'Feature', id: i, properties: { c: r.c || '#0a84ff', dash: !!r.dash }, geometry: { type: 'LineString', coordinates: co } } : null;
+    }).filter(Boolean) };
+  }
+  /* routes marked `anim` draw themselves from start to end, one after another, once a scene opens:
+     after the camera has landed and the layout has settled. Per-frame setData on the sliced line (line-gradient can't take the
+     per-route colour and needs lineMetrics, so it is not used). Reduced motion, or any edit, shows them complete. */
+  playRoutes() {
+    this.stopRoutes();
+    const rs = this.st.routes || []; if (!rs.some(r => r.anim) || reduceMotion()) return;
+    const co = rs.map(r => densify(r.pts)), len = co.map(lineLen), max = Math.max(...rs.map((r, i) => r.anim ? len[i] : 0)) || 1;
+    let t = 0; const plan = [];
+    rs.forEach((r, i) => { if (r.anim) { const dt = 1300 + 1700 * len[i] / max; plan.push({ i, t0: t, dt }); t += dt + 250; } });
+    const run = this.drawRun = { co, len, plan, total: t - 250 }; this.drawP = 0; this.updateSources();
+    this.routesDone = new Promise(r => run.done = r);
+    (async () => {
+      await this.ready;
+      for (let i = 0; i < 150 && this.drawRun === run && (settling() || !this.styleReady || this.map?.isMoving()); i++) await sleep(80);
+      if (this.drawRun !== run) return;
+      await sleep(200); let t0 = null;
+      const step = now => {
+        if (this.drawRun !== run) return; t0 ??= now;
+        this.drawP = now - t0; if (this.drawP >= run.total) return this.stopRoutes();
+        this.map?.getSource('ov-routes')?.setData(this.routesFC()); this.drawRaf = requestAnimationFrame(step);
+      };
+      this.drawRaf = requestAnimationFrame(step);
+    })();
+  }
+  stopRoutes() {
+    const run = this.drawRun; if (!run) return;
+    cancelAnimationFrame(this.drawRaf); this.drawRun = null; this.drawP = null; this.updateSources(); run.done?.();
+  }
   updateSources() {
     const m = this.map; if (!m?.getSource('ov-routes')) return;
     m.getSource('ov-routes').setData(this.routesFC()); m.getSource('ov-area').setData(this.areaFC()); m.getSource('ov-areas')?.setData(this.areasFC());
@@ -208,7 +256,7 @@ VIEWS.map = class {
     lbl.onblur = done; lbl.onkeydown = e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); lbl.blur(); } e.stopPropagation(); };
   }
   /* ----- interaction ----- */
-  snap() { this.hist.push(clone({ paint: this.st.paint, pins: this.st.pins, routes: this.st.routes, areas: this.st.areas || [], area: this.st.area })); if (this.hist.length > 50) this.hist.shift(); }
+  snap() { this.stopRoutes(); this.hist.push(clone({ paint: this.st.paint, pins: this.st.pins, routes: this.st.routes, areas: this.st.areas || [], area: this.st.area })); if (this.hist.length > 50) this.hist.shift(); }
   undo() { const s = this.hist.pop(); if (!s) return toast('Nothing to undo'); Object.assign(this.st, s); this.applyPaint(); this.updateSources(); this.renderPins(); this.host.changed(); }
   onClick(e) {
     const m = this.map;
@@ -242,7 +290,7 @@ VIEWS.map = class {
   }
   finishRoute() {
     if (this.tool === 'poly') { if (this.draft.length > 2) { this.snap(); (this.st.areas = this.st.areas || []).push({ pts: this.draft, c: App.color }); this.updateSources(); this.host.changed(); toast('Area added'); } }
-    else if (this.draft.length > 1) { this.snap(); this.st.routes.push({ pts: this.draft, c: App.color, dash: this.dash }); this.updateSources(); this.host.changed(); toast('Route added'); }
+    else if (this.draft.length > 1) { this.snap(); this.st.routes.push({ pts: this.draft, c: App.color, dash: this.dash, ...(this.anim ? { anim: true } : {}) }); this.updateSources(); this.host.changed(); toast('Route added'); }
     this.draft = []; this.map.getSource('ov-draft')?.setData(EMPTY_FC);
   }
   setTool(t) {
@@ -317,7 +365,7 @@ VIEWS.map = class {
       <button class="ib" data-a="pin" title="Drop pins">${icon('pin')}</button>
       <button class="ib" data-a="route" title="Draw a route">${icon('route')}</button>
       <button class="ib" data-a="poly" title="Draw an area">${icon('poly')}</button>
-      <span class="grp" data-g="tool" hidden><span class="sep"></span><span class="grp sws"></span><button class="sw cbtn" data-a="color" title="Colour"><i></i></button><button class="ib" data-a="dash" title="Dashed route">${icon('dash')}</button><button class="ib" data-a="undo" title="Undo (${MOD}Z)">${icon('undo')}</button></span>
+      <span class="grp" data-g="tool" hidden><span class="sep"></span><span class="grp sws"></span><button class="sw cbtn" data-a="color" title="Colour"><i></i></button><button class="ib" data-a="dash" title="Dashed route">${icon('dash')}</button><button class="ib" data-a="anim" title="Draw on entry: routes draw themselves when the scene opens">${icon('drawon')}</button><button class="ib" data-a="undo" title="Undo (${MOD}Z)">${icon('undo')}</button></span>
       <span class="sep"></span>
       <button class="ib" data-a="orbit" title="Spin slowly (O)">${icon('orbit')}</button>
       <button class="ib" data-a="find" title="Find a place">${icon('search')}</button>
@@ -332,6 +380,7 @@ VIEWS.map = class {
       if (a === 'terrain') { this.st.terrain = !this.st.terrain; this.syncTerrain(); if (this.st.terrain && this.map && this.map.getPitch() < 40) this.map.easeTo({ pitch: 62, duration: 1400 }); this.syncToolbar(); this.host.changed(); }
       if (a === 'paint' || a === 'pin' || a === 'route' || a === 'poly') this.setTool(a);
       if (a === 'dash') { this.dash = !this.dash; this.syncToolbar(); }
+      if (a === 'anim') this.setAnim(!this.anim);
       if (a === 'undo') this.undo();
       if (a === 'color') colorMenu(b, COLORS.slice(0, 6), () => this.syncToolbar());
       if (a === 'orbit') this.toggleOrbit();
@@ -340,6 +389,13 @@ VIEWS.map = class {
     });
     this.tb = tb; this.host.body.append(tb); this.syncToolbar();
   }
+  /* one switch per panel: every route (and the next ones drawn) draws itself on entry, or appears at once */
+  setAnim(on) {
+    this.anim = on; const rs = this.st.routes || [];
+    if (rs.length) { this.snap(); rs.forEach(r => { if (on) r.anim = true; else delete r.anim; }); this.host.changed(); }
+    toast(on ? 'Routes draw themselves when this scene opens' : 'Routes appear at once');
+    this.syncToolbar(); if (on && rs.length) this.playRoutes();
+  }
   syncToolbar() {
     const tb = this.tb; if (!tb) return; const q = a => $(`[data-a=${a}]`, tb);
     $('span', q('style')).textContent = MAP_STYLES[this.st.style]?.name || 'Atlas';
@@ -347,6 +403,7 @@ VIEWS.map = class {
     q('terrain').classList.toggle('on', !!this.st.terrain);
     ['paint', 'pin', 'route', 'poly'].forEach(t => q(t).classList.toggle('on', this.tool === t));
     $('[data-g=tool]', tb).hidden = !this.tool; q('dash').hidden = this.tool !== 'route'; q('dash').classList.toggle('on', this.dash);
+    q('anim').hidden = this.tool !== 'route'; q('anim').classList.toggle('on', this.anim);
     q('orbit').classList.toggle('on', !!this.orbiting);
     $$('.sw', tb).forEach(s => s.classList.toggle('on', s.dataset.c === App.color)); q('color').style.setProperty('--c', App.color);
   }
@@ -358,7 +415,8 @@ VIEWS.map = class {
   }
   /* ----- state ----- */
   apply(st, opts = {}) {
-    const prev = this.st; this.st = Object.assign(defaultState('map'), st); this.hist = [];
+    this.stopRoutes(); const prev = this.st; this.st = Object.assign(defaultState('map'), st); this.hist = [];
+    this.anim = (this.st.routes || []).some(r => r.anim);
     if (this.tool) this.setTool(this.tool);
     this.toggleOrbit(false);
     if (!this.map) return;
@@ -366,6 +424,7 @@ VIEWS.map = class {
     else { try { this.map.setProjection({ type: this.st.proj === 'globe' ? 'globe' : 'mercator' }); } catch (e) { } this.syncTerrain(); this.applyPaint(); this.updateSources(); this.renderPins(); }
     const c = this.st.cam, o = { center: c.center, zoom: this.fitZoom(c), bearing: c.bearing || 0, pitch: c.pitch || 0 };
     if (opts.animate && !reduceMotion()) this.flyCam({ ...o, speed: .7, curve: 1.42, essential: true, maxDuration: 6500 }); else this.map.jumpTo(o);
+    if (opts.animate) this.playRoutes();
     this.syncToolbar();
   }
   serialize() {
@@ -374,7 +433,7 @@ VIEWS.map = class {
     return s;
   }
   title() { return this.st.place || (this.st.proj === 'globe' ? 'Globe' : 'Map'); }
-  destroy() { this.toggleOrbit(false); this.ro?.disconnect(); removeEventListener('stage-settled', this.onSettled); this.markers.forEach(m => m.remove()); try { this.map?.remove(); } catch (e) { } }
+  destroy() { this.drawRun = null; cancelAnimationFrame(this.drawRaf); this.toggleOrbit(false); this.ro?.disconnect(); removeEventListener('stage-settled', this.onSettled); this.markers.forEach(m => m.remove()); try { this.map?.remove(); } catch (e) { } }
 };
 
 /* outline of a searched place (country, region, city) from OpenStreetMap */

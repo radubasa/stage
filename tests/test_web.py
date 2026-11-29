@@ -68,6 +68,36 @@ async def main():
               return Math.round(Math.hypot(e.left + e.width / 2 - r.left - p.x * cw / w, e.top + e.height / 2 - r.top - p.y)); }}); }})()""")
         check(off and max(off) <= 2, f'pins stay on their places when zooming out {off}')
 
+        # routes marked `anim` draw themselves once the flight has landed; reduced motion shows them complete at once
+        mvw = "Stage.App.panes.find(h => h.view && h.view.map).view"
+        lens = f"{mvw}.routesFC().features.reduce((n, f) => n + f.geometry.coordinates.length, 0)"
+        await pg.evaluate('Stage.goScene(0)'); await pg.wait_for_timeout(100)
+        started = await pg.evaluate(f'!!{mvw}.drawRun')
+        seen = []
+        for _ in range(80):
+            seen.append(await pg.evaluate(lens))
+            if 40 < seen[-1] and all(x <= 40 for x in seen[:-1]):
+                await pg.screenshot(path=str(OUT / 'route_draw.png'))  # mid-draw, for a look
+            if not await pg.evaluate(f'!!{mvw}.drawRun'): break
+            await pg.wait_for_timeout(200)
+        seen.append(await pg.evaluate(lens))
+        full = seen[-1]
+        grows = all(a <= b for a, b in zip(seen, seen[1:])) and any(0 < x < full for x in seen)
+        check(started and grows and seen[0] < full, f'animated routes grow over time and end complete ({seen[0]} -> {full}, {len(seen)} samples)')
+        th = await pg.evaluate(f"""(async () => {{ Stage.goScene(2); await new Promise(r => setTimeout(r, 300)); Stage.goScene(0);
+            const ok = await Stage.Thumbs.capture(Stage.Topics.cur().scenes[0].id); return [ok, !!{mvw}.drawRun, {lens}]; }})()""")
+        check(th[0] and not th[1] and th[2] == full, f'scene thumbnail waits for routes to finish drawing {th}')
+        await pg.emulate_media(reduced_motion='reduce')
+        await pg.evaluate('Stage.goScene(2)'); await pg.wait_for_timeout(300); await pg.evaluate('Stage.goScene(0)')
+        rm = await pg.evaluate(f'[!!{mvw}.drawRun, {lens}]')
+        check(not rm[0] and rm[1] == full, f'reduced motion shows animated routes complete at once {rm}')
+        await pg.emulate_media(reduced_motion='no-preference')
+        tg = await pg.evaluate(f"""(() => {{ const v = {mvw}; v.setTool('route'); const b = v.tb.querySelector('[data-a=anim]'), vis = !b.hidden, on = b.classList.contains('on');
+            b.click(); const off = v.st.routes.every(r => !r.anim) && !v.drawRun; b.click(); const back = v.st.routes.every(r => r.anim) && !!v.drawRun;
+            v.setTool('route'); return [vis, on, off, back]; }})()""")
+        check(all(tg), f'"Draw on entry" toggle turns route animation off and on {tg}')
+        await pg.wait_for_timeout(300)
+
         # layouts animate, then settle
         for k in '12345':
             await pg.keyboard.press(k); await pg.wait_for_timeout(200)

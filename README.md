@@ -13,7 +13,7 @@ A calm presenting app for explaining geography, geopolitics and history to famil
 
 | Panel | What you get |
 |---|---|
-| **Map** | 3D globe or flat map. Styles: Atlas, Night, Satellite, Streets. 3D terrain, slow spin. Colour countries, drop labelled pins, draw routes (they curve along the globe) and areas. Search any place and it flies there and outlines it. |
+| **Map** | 3D globe or flat map. Styles: Atlas, Night, Satellite, Streets. 3D terrain, slow spin. Colour countries, drop labelled pins, draw routes (they curve along the globe; with **Draw on entry** they draw themselves when the scene opens) and areas. Search any place and it flies there and outlines it. |
 | **Wikipedia** | Clean reading view with big type, language switch, back button and "show on map". |
 | **Web search** | In the Windows app: real DuckDuckGo inside the panel, with back and forward. On the website: Wikipedia articles, Wikimedia Commons pictures and places, plus a button for the full DuckDuckGo results. |
 | **Whiteboard** | Pen, highlighter, lines, straight and curved arrows, rectangles, circles (filled or dashed, three thicknesses), text, sticky notes and pictures. Select, move, resize, delete, undo. Backgrounds: white, dotted, grid, lined, chalkboard, dark, **world map**, **timeline**, **football pitch** (with draggable players in six formations). |

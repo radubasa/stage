@@ -105,6 +105,7 @@ const Thumbs = {
   },
   async ready(v) {
     if (v?.type === 'map' && v.map) {
+      if (v.drawRun) await Promise.race([v.routesDone, sleep(15000)]);  /* thumbnails show routes complete */
       const m = v.map; if (m.loaded() && !m.isMoving() && m.areTilesLoaded()) return;
       return new Promise(r => { const t = setTimeout(r, 6000); m.once('idle', () => { clearTimeout(t); r(); }); });
     }
