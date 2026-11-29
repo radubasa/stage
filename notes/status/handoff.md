@@ -1,31 +1,27 @@
 # Handoff - 2026-11-29
 
 ## Done this session
-- Pushed `main` (up to 8be9f61) on the owner's word.
-- df57441 Map: routes can draw themselves when a scene opens (roadmap 2, prompt 2)
-  - `routes[i].anim`; `playRoutes()` / `stopRoutes()` / `cutLine()` / `lineLen()` in `20-map.js`; routes draw one after another (1.3-3 s each, scaled by length) after flight + `stage-settled` + style load.
-  - Per-frame `setData`, not `line-gradient` (no per-route colour, needs `lineMetrics`).
-  - Reduced motion, any edit (`snap()`), `apply()` or destroy show routes complete.
-  - "Draw on entry" switch in the route tool (icon `drawon`): sets/clears `anim` on every route in the panel and on new ones; plays a preview when turned on.
-  - `Thumbs.ready` waits on `routesDone` so thumbnails show full routes.
-  - Sample: Suez + Cape animate in "Two sea roads", Cape only in "The long way round".
-  - README map line and CLAUDE.md map notes updated.
+- db385d8 Map: free text labels and arrows on routes (roadmap 3, prompt 3)
+  - Text tool (`T` icon): click, type, Enter; Escape drops a new label; drag to move while the tool is on; double-click edits; empty text removes. `st.texts = [{ll, t, c}]`, `renderTexts()` / `editText()` in `20-map.js`; `.mtext` CSS = pin-label glass + colour edge.
+  - Undo, Clear menu ("Clear text") and scene thumbnails (`72-scenes.js`) include texts.
+  - Route tool "Arrows on new routes" switch -> `routes[i].arrow`; layer `ov-route-arrow` (line-placed symbol, spacing 170 px), images `ov-arr-<colour>` drawn by `arrowImg()` on `styleimagemissing`.
+  - Sample "Who controls the straits": route arrows, "Black Sea" and "Aegean Sea" texts ("Sea of Marmara" dropped: it covered the Bosporus pin on a phone).
+  - README map line, CLAUDE.md map notes, two lines in notes/decisions.md.
 
 ## State
-- Tests: 73 PASS, 0 failures (4 new: grow and end complete, thumbnail waits, reduced motion, toggle).
-- Checked `tests/out/route_draw.png` (mid-draw, Suez line past Singapore) and `overview.png` (thumbnail shows both routes complete).
+- Tests: 80 PASS, 0 failures (7 new: write, Escape, drag, undo x2, arrow switch, sample render).
+- Checked `tests/out/map_text.png`, `map_arrows.png`, `phone_map_text.png`. On the phone the short straits route shows no arrowhead (line shorter than the symbol spacing); fine for now.
 - Uncommitted: none (after this handoff commit).
-- Pushed: no. `main` is 2 commits ahead of `origin/main`.
+- Pushed: no. `main` is 4 commits ahead of `origin/main`.
 
 ## Next sub-step
-Prompt 3 in `notes/prompts.md`: text labels on the map (`st.texts`) and arrows on routes (`routes[i].arrow`). Check the TV and phone screenshots.
+Prompt 4 in `notes/prompts.md`: distance measuring tool (roadmap 4). Check the TV and phone screenshots.
 
 ## After that
-- Prompt 4: distance measuring (roadmap 4)
 - Owner's first live run -> `notes/status/live-run.md` -> prompt 1 (fixes)
 - Roadmap 5: pin styles
+- Maybe: arrows / dash toggle on an existing route by clicking it (now both only apply to new routes)
 
 ## Open questions for the owner
 - Push `main` now?
-- Should `.gitattributes` force LF for `src/`, `build/` and `docs/`? (Some `src/js` files have CRLF in the working copy on Windows.)
-- Older saved Red Sea topics keep their routes without `anim`; turn it on with the route tool's "Draw on entry" switch if wanted.
+- Should `.gitattributes` force LF for `src/`, `build/` and `docs/`? (CRLF warnings on Windows.)

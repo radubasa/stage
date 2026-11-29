@@ -14,3 +14,5 @@ Don't re-open these unless the owner asks. One line each: date - decision - why.
 - 2026-11-28 - `npm` scripts run Python through `tools/py.js` - on Windows `python3` is often only the Store alias.
 - 2026-11-29 - Windows rebuilds that only change the build hash (CRLF checkout) are not committed - `docs/app.js` is identical; avoids churn.
 - 2026-11-29 - Route animation uses per-frame setData of cut lines, not line-gradient - keeps per-route colour and dashes, no lineMetrics.
+- 2026-11-29 - Map free text is DOM markers (`st.texts`), not a symbol layer - same look as pin labels, easy contentEditable editing and dragging.
+- 2026-11-29 - Route arrowheads are per-colour images made on `styleimagemissing` - crisp in any colour (no SDF blur) and re-made automatically after style changes.
