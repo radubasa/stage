@@ -99,6 +99,8 @@ npm run icons        # redraw assets/icons with Pillow
 
 ## Backlog (good next steps)
 
+The ordered plan with details is `notes/roadmap.md`; ready-to-paste session prompts are in `notes/prompts.md`. The list below is the long-term backlog.
+
 1. **Presenter view** follow-ups (basic version done): thumbnails of current/next scene, notes editable from the presenter window, a target duration with a warning colour.
 2. **Map storytelling:** animate a route being drawn; text labels on the map without a pin; distance measuring; arrows on routes.
 3. **Historical borders:** load GeoJSON/KML/TopoJSON files (for example from the `historical-basemaps` project) as coloured layers with a year slider.

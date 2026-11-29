@@ -10,7 +10,7 @@
 - Commit on branch `fix/map-pin-drift`; not pushed.
 
 ## Next sub-step
-Owner picks. Suggested: map storytelling (backlog 2) - animated route drawing on scene entry, then free text labels and distance measuring.
+Follow `notes/roadmap.md` in order; the prompt for each session is in `notes/prompts.md`. First: merge this fix (prompt 0) and do the live run (roadmap item 1), then the self-drawing route (prompt 2).
 
 ## Open questions for the owner
 - First live run on Windows/TV (real tiles, Wikipedia, DuckDuckGo) still pending; check the Red Sea topic there too.
