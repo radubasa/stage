@@ -44,7 +44,7 @@ const IP = {
   orbit: 'M20 12a8 8 0 1 1-2.4-5.7M20 4v4.3h-4.3',
   trash: 'M4.5 7h15M9.5 7V4.5h5V7M6.8 7l.9 13h8.6l.9-13',
   undo: 'M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
-  text: 'M5 7V4.5h14V7M12 4.5v15M9 19.5h6',
+  text: 'M5 7V4.5h14V7M12 4.5v15M9 19.5h6', ruler: 'M3.5 16l12.5-12.5 4.5 4.5-12.5 12.5zM7.5 12l2 2M10.5 9l2 2M13.5 6l2 2',
   eraser: 'M8.5 20H20M4.6 15.4l9.3-9.3a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11.6 18.4H7.6z',
   hand: 'M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V14c0 4-2.7 7-6.5 7-2.6 0-4.1-1.3-5.6-3.6L3.4 14.6a1.5 1.5 0 0 1 2.4-1.8L8 15',
   hl: 'M9.5 14.5L5 19h4l2.5-2.5M9.5 14.5l7.8-7.8 3 3-7.8 7.8zM15.5 8.5l3 3',
@@ -476,6 +476,10 @@ function gcSeg(a, b) {
   }
   return out;
 }
+/* great-circle distance along points [lng, lat], in km (mean Earth radius); nautical miles = km / 1.852 */
+let MUNIT = 'km';
+function gcDist(pts) { const R = Math.PI / 180; let d = 0; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; d += 2 * Math.asin(Math.sqrt(Math.sin((b[1] - a[1]) * R / 2) ** 2 + Math.cos(a[1] * R) * Math.cos(b[1] * R) * Math.sin((b[0] - a[0]) * R / 2) ** 2)); } return d * 6371.0088; }
+function fmtDist(km, unit = MUNIT) { const v = unit === 'nmi' ? km / 1.852 : km; return v.toLocaleString('en', { maximumFractionDigits: v < 10 ? 1 : 0 }) + (unit === 'nmi' ? ' nmi' : ' km'); }
 /* rough length of a densified line (degrees, longitude scaled by latitude), and its first fraction f */
 function lineLen(co) { let d = 0; for (let i = 1; i < co.length; i++) d += Math.hypot((co[i][0] - co[i - 1][0]) * Math.cos(co[i][1] * Math.PI / 180), co[i][1] - co[i - 1][1]); return d; }
 function cutLine(co, total, f) {
@@ -572,6 +576,7 @@ VIEWS.map = class {
     L({ id: 'ov-route', type: 'line', source: 'ov-routes', filter: ['!=', ['get', 'dash'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 3.6 } });
     L({ id: 'ov-route-dash', type: 'line', source: 'ov-routes', filter: ['==', ['get', 'dash'], true], layout: { 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': 3.6, 'line-dasharray': [2.2, 1.6] } });
     L({ id: 'ov-route-arrow', type: 'symbol', source: 'ov-routes', filter: ['==', ['get', 'arrow'], true], layout: { 'symbol-placement': 'line', 'symbol-spacing': 170, 'icon-image': ['concat', 'ov-arr-', ['get', 'c']], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map' } });
+    L({ id: 'ov-draft-case', type: 'line', source: 'ov-draft', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#000000', 'line-width': 5, 'line-opacity': .35 } });
     L({ id: 'ov-draft', type: 'line', source: 'ov-draft', paint: { 'line-color': '#ffffff', 'line-width': 2.2, 'line-dasharray': [1.2, 1.2] } });
     this.applyPaint();
   }
@@ -699,10 +704,10 @@ VIEWS.map = class {
       if (document.activeElement?.classList.contains('mtext')) return document.activeElement.blur();
       this.snap(); (this.st.texts = this.st.texts || []).push({ ll: [+e.lngLat.lng.toFixed(4), +e.lngLat.lat.toFixed(4)], t: '', c: App.color, _new: 1 });
       this.renderTexts(); this.editText(this.st.texts.length - 1, true);
-    } else if (this.tool === 'route' || this.tool === 'poly') {
+    } else if (this.tool === 'route' || this.tool === 'poly' || this.tool === 'measure') {
       const p = [+e.lngLat.lng.toFixed(4), +e.lngLat.lat.toFixed(4)]; const last = this.draft[this.draft.length - 1];
       if (!last || Math.hypot(last[0] - p[0], last[1] - p[1]) > 1e-4) this.draft.push(p);
-      this.drawDraft(e.lngLat);
+      this.drawDraft(e.lngLat); if (this.tool === 'measure') this.measureChip();
     }
   }
   onMove(e) {
@@ -713,7 +718,27 @@ VIEWS.map = class {
         if (this.hoverId != null) try { m.setFeatureState({ source: 'ov-world', id: this.hoverId }, { hover: false }); } catch (x) { }
         this.hoverId = id; if (id != null) try { m.setFeatureState({ source: 'ov-world', id }, { hover: true }); } catch (x) { }
       }
-    } else if ((this.tool === 'route' || this.tool === 'poly') && this.draft.length) this.drawDraft(e.lngLat);
+    } else if ((this.tool === 'route' || this.tool === 'poly' || this.tool === 'measure') && this.draft.length) { this.drawDraft(e.lngLat); if (this.tool === 'measure') this.measureChip(e.lngLat); }
+  }
+  /* Measure tool: a glass chip at the last point with the live great-circle total (km or nautical miles); Keep turns it into a route + a distance label */
+  measureChip(ll) {
+    const pts = ll ? [...this.draft, [ll.lng, ll.lat]] : this.draft;
+    if (!this.draft.length) { this.mchip?.remove(); this.mchip = null; return; }
+    if (!this.mchip) {
+      const e = el(`<div class="mchip"><b></b><button data-u title="Switch units (km / nautical miles)"></button><button data-k title="Keep as a route with its distance">Keep</button></div>`);
+      ['mousedown', 'touchstart', 'pointerdown', 'dblclick'].forEach(t => e.addEventListener(t, ev => ev.stopPropagation()));
+      e.addEventListener('click', ev => { ev.stopPropagation(); if (ev.target.closest('[data-u]')) { MUNIT = MUNIT === 'km' ? 'nmi' : 'km'; this.measureChip(); } if (ev.target.closest('[data-k]')) this.keepMeasure(); });
+      this.mchip = new maplibregl.Marker({ element: e, anchor: 'left', offset: [14, 0] }).setLngLat(this.draft[this.draft.length - 1]).addTo(this.map);
+    }
+    const e = this.mchip.getElement(); this.mchip.setLngLat(this.draft[this.draft.length - 1]);
+    $('b', e).textContent = fmtDist(gcDist(pts)); $('[data-u]', e).textContent = MUNIT; $('[data-k]', e).hidden = this.draft.length < 2;
+  }
+  clearMeasure() { this.draft = []; this.map?.getSource('ov-draft')?.setData(EMPTY_FC); this.mchip?.remove(); this.mchip = null; }
+  keepMeasure() {
+    const pts = this.draft; if (pts.length < 2) return;
+    this.snap(); this.st.routes.push({ pts, c: App.color, dash: false });
+    (this.st.texts = this.st.texts || []).push({ ll: pts[pts.length - 1], t: fmtDist(gcDist(pts)), c: App.color, _new: 1 });
+    this.clearMeasure(); this.updateSources(); this.renderTexts(); this.host.changed(); toast('Kept as a route');
   }
   drawDraft(ll) {
     let pts = ll ? [...this.draft, [ll.lng, ll.lat]] : this.draft; if (this.tool === 'poly' && pts.length > 2) pts = [...pts, pts[0]];
@@ -726,16 +751,17 @@ VIEWS.map = class {
   }
   setTool(t) {
     if ((this.tool === 'route' || this.tool === 'poly') && this.draft.length) this.finishRoute();
-    this.draft = []; this.map?.getSource('ov-draft')?.setData(EMPTY_FC);
+    this.clearMeasure();
     this.tool = this.tool === t ? null : t;
     if (this.hoverId != null) { try { this.map.setFeatureState({ source: 'ov-world', id: this.hoverId }, { hover: false }); } catch (e) { } this.hoverId = null; }
     this.el.classList.toggle('tool', !!this.tool);
     const tx = this.tool === 'text'; this.texts.forEach(mk => { if (mk.getElement().contentEditable !== 'true') mk.setDraggable(tx); mk.getElement().classList.toggle('drag', tx); });
-    if (this.map) { (this.tool === 'route' || this.tool === 'poly') ? this.map.doubleClickZoom.disable() : this.map.doubleClickZoom.enable(); }
+    if (this.map) { (this.tool === 'route' || this.tool === 'poly' || this.tool === 'measure') ? this.map.doubleClickZoom.disable() : this.map.doubleClickZoom.enable(); }
     if (this.tool === 'route') toast('Click to add points · double-click or Enter to finish');
     if (this.tool === 'pin') toast('Click to drop a pin · double-click a label to edit');
     if (this.tool === 'paint') toast('Click countries to colour them');
     if (this.tool === 'text') toast('Click to write on the map · Enter to finish · drag to move');
+    if (this.tool === 'measure') toast('Click points to measure · Esc clears');
     if (this.tool === 'poly') toast('Click around an area · double-click or Enter to close it');
     this.syncToolbar();
   }
@@ -800,6 +826,7 @@ VIEWS.map = class {
       <button class="ib" data-a="route" title="Draw a route">${icon('route')}</button>
       <button class="ib" data-a="poly" title="Draw an area">${icon('poly')}</button>
       <button class="ib" data-a="text" title="Write on the map">${icon('text')}</button>
+      <button class="ib" data-a="measure" title="Measure distance">${icon('ruler')}</button>
       <span class="grp" data-g="tool" hidden><span class="sep"></span><span class="grp sws"></span><button class="sw cbtn" data-a="color" title="Colour"><i></i></button><button class="ib" data-a="dash" title="Dashed route">${icon('dash')}</button><button class="ib" data-a="arrow" title="Arrows on new routes">${icon('arrow')}</button><button class="ib" data-a="anim" title="Draw on entry: routes draw themselves when the scene opens">${icon('drawon')}</button><button class="ib" data-a="undo" title="Undo (${MOD}Z)">${icon('undo')}</button></span>
       <span class="sep"></span>
       <button class="ib" data-a="orbit" title="Spin slowly (O)">${icon('orbit')}</button>
@@ -813,7 +840,7 @@ VIEWS.map = class {
       if (a === 'style') Menu.open(b, [...Object.entries(MAP_STYLES).map(([k, v]) => ({ id: k, text: v.name + (!NET.ok && (k === 'satellite' || k === 'streets') ? ' (needs internet)' : ''), icon: k === 'satellite' ? 'sat' : k === 'streets' ? 'flat' : 'globe', on: k === this.st.style })), '-', { id: 'labels', text: this.st.labels ? 'Hide labels' : 'Show labels', icon: 'text' }], id => id === 'labels' ? this.setStyle(this.st.style, !this.st.labels) : this.setStyle(id), { up: true });
       if (a === 'proj') this.setProj(this.st.proj === 'globe' ? 'flat' : 'globe');
       if (a === 'terrain') { this.st.terrain = !this.st.terrain; this.syncTerrain(); if (this.st.terrain && this.map && this.map.getPitch() < 40) this.map.easeTo({ pitch: 62, duration: 1400 }); this.syncToolbar(); this.host.changed(); }
-      if (a === 'paint' || a === 'pin' || a === 'route' || a === 'poly' || a === 'text') this.setTool(a);
+      if (a === 'paint' || a === 'pin' || a === 'route' || a === 'poly' || a === 'text' || a === 'measure') this.setTool(a);
       if (a === 'dash') { this.dash = !this.dash; this.syncToolbar(); }
       if (a === 'arrow') { this.arrow = !this.arrow; this.syncToolbar(); }
       if (a === 'anim') this.setAnim(!this.anim);
@@ -837,7 +864,7 @@ VIEWS.map = class {
     $('span', q('style')).textContent = MAP_STYLES[this.st.style]?.name || 'Atlas';
     q('proj').innerHTML = icon(this.st.proj === 'globe' ? 'globe' : 'flat'); q('proj').title = this.st.proj === 'globe' ? 'Switch to a flat map (G)' : 'Switch to the globe (G)';
     q('terrain').classList.toggle('on', !!this.st.terrain);
-    ['paint', 'pin', 'route', 'poly', 'text'].forEach(t => q(t).classList.toggle('on', this.tool === t));
+    ['paint', 'pin', 'route', 'poly', 'text', 'measure'].forEach(t => q(t).classList.toggle('on', this.tool === t));
     $('[data-g=tool]', tb).hidden = !this.tool; q('dash').hidden = this.tool !== 'route'; q('dash').classList.toggle('on', this.dash);
     q('arrow').hidden = this.tool !== 'route'; q('arrow').classList.toggle('on', this.arrow);
     q('anim').hidden = this.tool !== 'route'; q('anim').classList.toggle('on', this.anim);
@@ -846,6 +873,7 @@ VIEWS.map = class {
   }
   key(e) {
     if (e.key === 'Enter' && (this.tool === 'route' || this.tool === 'poly')) { this.finishRoute(); return true; }
+    if (e.key === 'Escape' && this.tool === 'measure' && this.draft.length) { this.clearMeasure(); return true; }
     if (e.key === 'Escape' && this.tool) { this.draft = []; this.map?.getSource('ov-draft')?.setData(EMPTY_FC); this.setTool(this.tool); return true; }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { this.undo(); return true; }
     return false;
@@ -870,7 +898,7 @@ VIEWS.map = class {
     return s;
   }
   title() { return this.st.place || (this.st.proj === 'globe' ? 'Globe' : 'Map'); }
-  destroy() { this.drawRun = null; cancelAnimationFrame(this.drawRaf); this.toggleOrbit(false); this.ro?.disconnect(); removeEventListener('stage-settled', this.onSettled); this.markers.forEach(m => m.remove()); this.texts.forEach(m => m.remove()); try { this.map?.remove(); } catch (e) { } }
+  destroy() { this.drawRun = null; cancelAnimationFrame(this.drawRaf); this.toggleOrbit(false); this.ro?.disconnect(); removeEventListener('stage-settled', this.onSettled); this.markers.forEach(m => m.remove()); this.texts.forEach(m => m.remove()); this.mchip?.remove(); try { this.map?.remove(); } catch (e) { } }
 };
 
 /* arrowhead pointing along the line (+x), in the route's colour with a thin dark edge; 2x pixels */

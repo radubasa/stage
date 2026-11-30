@@ -39,7 +39,7 @@ async def main():
         pg = await ctx.new_page()
         pg.set_default_timeout(120000)  # software WebGL (SwiftShader) can take over 30 s per screenshot on some machines
         errs = []
-        pg.on('pageerror', lambda e: errs.append(f'PAGEERROR {e} | {str(e.stack)[:400]}'))
+        pg.on('pageerror', lambda e: errs.append(f'PAGEERROR {e} | {str(e.stack)[:1500]}'))
         await pg.goto(URL); await pg.wait_for_timeout(3000)
         check(await pg.evaluate('Stage.App.topics.length') == 4, 'four sample topics load')
 
@@ -132,6 +132,27 @@ async def main():
         check(arr[0] > 0 and arr[1] and arr[2] == 2, f'sample straits scene shows route arrows and two map texts {arr}')
         await pg.screenshot(path=str(OUT / 'map_arrows.png'))
         await pg.evaluate('Stage.Topics.open(Stage.App.topics[0].id, 0)'); await pg.wait_for_timeout(2000)
+
+        # measure: Port Said -> Suez is about 146.3 km great-circle (haversine, mean radius); chip shows it live, nmi toggle, Keep, Escape
+        await pg.evaluate(f"""(async () => {{ const v = {mvw}, m = v.map; for (let i = 0; i < 60 && (m.isMoving() || !m.loaded() || document.querySelector('#stage.animating')); i++) await new Promise(r => setTimeout(r, 250));
+            m.jumpTo({{ center: [32.4, 30.6], zoom: 6.5, bearing: 0, pitch: 0 }}); v.setTool('measure'); }})()"""); await pg.wait_for_timeout(600)
+        for ll in ([32.3019, 31.2653], [32.5498, 29.9668]):
+            q = await pg.evaluate(f"(() => {{ const v = {mvw}, r = v.el.getBoundingClientRect(), p = v.map.project({ll}); return [r.left + p.x, r.top + p.y]; }})()")
+            await pg.mouse.click(q[0], q[1]); await pg.wait_for_timeout(250)
+        ms = await pg.evaluate(f"(() => {{ const v = {mvw}, e = v.mchip?.getElement(); return [v.draft.length, e?.querySelector('b').textContent || '']; }})()")
+        km = float(ms[1].split()[0].replace(',', '')) if ms[1].endswith(' km') else 0
+        check(ms[0] == 2 and abs(km - 146.3) / 146.3 < .01, f'measure Port Said to Suez within 1 % of 146.3 km {ms}')
+        await pg.screenshot(path=str(OUT / 'map_measure.png'))
+        nm = await pg.evaluate(f"(() => {{ const e = {mvw}.mchip.getElement(); e.querySelector('[data-u]').click(); const t = e.querySelector('b').textContent; e.querySelector('[data-u]').click(); return t; }})()")
+        check(nm.endswith(' nmi') and abs(float(nm.split()[0]) - 146.3 / 1.852) < 1.5, f'measure switches to nautical miles {nm}')
+        n = await pg.evaluate(f'[{mvw}.st.routes.length, ({mvw}.st.texts || []).length]')
+        kp = await pg.evaluate(f"(() => {{ const v = {mvw}; v.mchip.getElement().querySelector('[data-k]').click(); return [v.st.routes.length, v.st.texts.length, v.st.texts[v.st.texts.length - 1].t, !!v.mchip, v.draft.length]; }})()")
+        check(kp[0] == n[0] + 1 and kp[1] == n[1] + 1 and kp[2].endswith(' km') and not kp[3] and kp[4] == 0, f'Keep turns a measurement into a route with its distance {kp}')
+        await pg.evaluate(f'{mvw}.undo()')
+        await pg.mouse.click(q[0] - 120, q[1] - 60); await pg.wait_for_timeout(200); await pg.keyboard.press('Escape'); await pg.wait_for_timeout(150)
+        es = await pg.evaluate(f"(() => {{ const v = {mvw}; return [v.tool, v.draft.length, !!v.mchip, v.st.routes.length]; }})()")
+        await pg.keyboard.press('Escape'); await pg.wait_for_timeout(150)
+        check(es == ['measure', 0, False, n[0]] and await pg.evaluate(f'{mvw}.tool') is None, f'Escape clears a measurement, then leaves the tool {es}')
 
         # layouts animate, then settle
         for k in '12345':
