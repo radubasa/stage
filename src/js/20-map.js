@@ -138,7 +138,7 @@ VIEWS.map = class {
     m.on('zoom', () => this.pinVis());
     m.on('click', e => this.onClick(e));
     m.on('mousemove', e => this.onMove(e));
-    m.on('dblclick', e => { if (this.tool === 'route' || this.tool === 'poly') { e.preventDefault(); this.finishRoute(); } });
+    m.on('dblclick', e => { clearTimeout(this.factT); if (this.tool === 'route' || this.tool === 'poly') { e.preventDefault(); this.finishRoute(); } });
     ['mousedown', 'touchstart', 'wheel'].forEach(ev => m.on(ev, () => { if (this.orbiting) this.toggleOrbit(false); }));
     let last = 0;
     this.ro = new ResizeObserver(() => {
@@ -351,7 +351,47 @@ VIEWS.map = class {
       const p = [+e.lngLat.lng.toFixed(4), +e.lngLat.lat.toFixed(4)]; const last = this.draft[this.draft.length - 1];
       if (!last || Math.hypot(last[0] - p[0], last[1] - p[1]) > 1e-4) this.draft.push(p);
       this.drawDraft(e.lngLat); if (this.tool === 'measure') this.measureChip();
-    }
+    } else if (!this.tool) this.factAt(e);
+  }
+  /* Country fact card: a plain click on a country (no tool, not zoomed in to street level) shows Wikidata facts; waits out a double-click */
+  factAt(e) {
+    const m = this.map; clearTimeout(this.factT); if (m.getZoom() > 7) return;
+    const f = m.queryRenderedFeatures(e.point, { layers: ['ov-paint'] })[0]; if (!f) return;
+    const code = String(f.id ?? f.properties.code), name = f.properties.name || '', ll = e.lngLat, pt = e.point;
+    this.factT = setTimeout(() => this.openFact(code, name, ll, pt), 280);
+  }
+  openFact(code, name, ll, pt) {
+    this.closeFact(); if (!this.map) return;
+    const w = this.el.clientWidth, h = this.el.clientHeight, down = pt.y + 250 > h && pt.y > h - pt.y;   // card is about 230 px tall
+    const e = el(`<div class="fact glass" role="dialog" aria-label="Country facts"><div class="fact-h"><span class="fact-flag"></span><b></b><button class="ib fact-x" title="Close (Esc)">${icon('close')}</button></div><dl class="loading"><dt>Loading facts…</dt></dl><button class="fact-w" title="Open the article in a Wikipedia panel">${icon('wiki')}<span>Open in Wikipedia</span></button></div>`);
+    $('b', e).textContent = name;
+    ['mousedown', 'touchstart', 'pointerdown', 'dblclick', 'wheel'].forEach(t => e.addEventListener(t, ev => ev.stopPropagation()));
+    $('.fact-x', e).onclick = () => this.closeFact();
+    const f = this.fact = { code, name, data: null, el: e };
+    $('.fact-w', e).onclick = () => { const t = f.data?.title || FACT_NAMES[name] || name; this.closeFact(); App.openWiki(t, App.lang); };
+    /* beside the click when it fits, otherwise centred above/below it and slid inside the panel */
+    const cw = Math.min(300, w - 24); e.style.width = cw + 'px'; const v = down ? 'bottom' : 'top', dy = down ? -10 : 10;
+    let anchor = v + '-left', dx = 10;
+    if (pt.x + 10 + cw > w - 8) { if (pt.x - 10 - cw >= 8) { anchor = v + '-right'; dx = -10; } else { anchor = v; dx = Math.max(8, Math.min(w - 8 - cw, pt.x - cw / 2)) + cw / 2 - pt.x; } }
+    f.mk = new maplibregl.Marker({ element: e, anchor, offset: [dx, dy] }).setLngLat(ll).addTo(this.map);
+    try { this.map.setFeatureState({ source: 'ov-world', id: code }, { hover: true }); } catch (x) { }
+    f.off = ev => { if (!e.contains(ev.target)) this.closeFact(); };
+    document.addEventListener('pointerdown', f.off, true);
+    Facts.get(code, name).then(d => { if (this.fact === f) this.fillFact(d); });
+  }
+  fillFact(d) {
+    const f = this.fact, e = f.el, dl = $('dl', e); f.data = d; dl.className = ''; dl.textContent = '';
+    if (d?.name) $('b', e).textContent = d.name;
+    const flag = d && Facts.flagUrl(d.flag);
+    if (flag) { const img = new Image(); img.alt = ''; img.onerror = () => img.remove(); img.src = flag; $('.fact-flag', e).append(img); }
+    const rows = d ? [['Capital', d.capital.join(', ')], ['Population', fmtBig(d.population)], ['Area', fmtArea(d.area)], ['GDP', fmtBig(d.gdp, true)], ['Head of state', d.head.join(', ')]].filter(r => r[1]) : [];
+    if (!rows.length) { dl.className = 'loading'; dl.append(el('<dt></dt>')); $('dt', dl).textContent = NET.ok ? 'No facts found for this place.' : 'Facts need an internet connection.'; }
+    rows.forEach(([k, v]) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); });
+  }
+  closeFact() {
+    clearTimeout(this.factT); const f = this.fact; if (!f) return; this.fact = null;
+    document.removeEventListener('pointerdown', f.off, true); f.mk?.remove();
+    if (this.tool !== 'paint') try { this.map?.setFeatureState({ source: 'ov-world', id: f.code }, { hover: false }); } catch (x) { }
   }
   onMove(e) {
     const m = this.map;
@@ -395,7 +435,7 @@ VIEWS.map = class {
   setTool(t) {
     if ((this.tool === 'route' || this.tool === 'poly') && this.draft.length) this.finishRoute();
     this.clearMeasure();
-    this.tool = this.tool === t ? null : t;
+    this.closeFact(); this.tool = this.tool === t ? null : t;
     if (this.hoverId != null) { try { this.map.setFeatureState({ source: 'ov-world', id: this.hoverId }, { hover: false }); } catch (e) { } this.hoverId = null; }
     this.el.classList.toggle('tool', !!this.tool);
     const tx = this.tool === 'text'; this.texts.forEach(mk => { if (mk.getElement().contentEditable !== 'true') mk.setDraggable(tx); mk.getElement().classList.toggle('drag', tx); });
@@ -515,6 +555,7 @@ VIEWS.map = class {
     $$('.sw', tb).forEach(s => s.classList.toggle('on', s.dataset.c === App.color)); q('color').style.setProperty('--c', App.color);
   }
   key(e) {
+    if (e.key === 'Escape' && this.fact) { this.closeFact(); return true; }
     if (e.key === 'Enter' && (this.tool === 'route' || this.tool === 'poly')) { this.finishRoute(); return true; }
     if (e.key === 'Escape' && this.tool === 'measure' && this.draft.length) { this.clearMeasure(); return true; }
     if (e.key === 'Escape' && this.tool) { this.draft = []; this.map?.getSource('ov-draft')?.setData(EMPTY_FC); this.setTool(this.tool); return true; }
@@ -523,7 +564,7 @@ VIEWS.map = class {
   }
   /* ----- state ----- */
   apply(st, opts = {}) {
-    this.stopRoutes(); const prev = this.st; this.st = Object.assign(defaultState('map'), st); this.hist = [];
+    this.closeFact(); this.stopRoutes(); const prev = this.st; this.st = Object.assign(defaultState('map'), st); this.hist = [];
     this.anim = (this.st.routes || []).some(r => r.anim);
     if (this.tool) this.setTool(this.tool);
     this.toggleOrbit(false);
@@ -541,7 +582,7 @@ VIEWS.map = class {
     return s;
   }
   title() { return this.st.place || (this.st.proj === 'globe' ? 'Globe' : 'Map'); }
-  destroy() { this.drawRun = null; cancelAnimationFrame(this.drawRaf); this.toggleOrbit(false); this.ro?.disconnect(); removeEventListener('stage-settled', this.onSettled); this.markers.forEach(m => m.remove()); this.texts.forEach(m => m.remove()); this.mchip?.remove(); try { this.map?.remove(); } catch (e) { } }
+  destroy() { this.closeFact(); this.drawRun = null; cancelAnimationFrame(this.drawRaf); this.toggleOrbit(false); this.ro?.disconnect(); removeEventListener('stage-settled', this.onSettled); this.markers.forEach(m => m.remove()); this.texts.forEach(m => m.remove()); this.mchip?.remove(); try { this.map?.remove(); } catch (e) { } }
 };
 
 /* arrowhead pointing along the line (+x), in the route's colour with a thin dark edge; 2x pixels */

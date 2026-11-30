@@ -6,7 +6,7 @@ const cp = (from, to) => { fs.mkdirSync(path.dirname(path.join(OUT, to)), { recu
 fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
 
 const js = fs.readdirSync(path.join(ROOT, 'src/js')).sort().map(f => `/* ${f} */\n` + R('src/js/' + f)).join('\n');
-const app = `(() => {\n${js}\nwindow.Stage = { App, Topics, goScene, setLayout, stepScene, Palette, Library, Ink, Notes, Presenter, PresenterWin, importLibrary, Thumbs, Overview, FileDB, moveScene, duplicateScene, deleteScene, deleteTopic };\n})();\n`;
+const app = `(() => {\n${js}\nwindow.Stage = { App, Topics, goScene, setLayout, stepScene, Palette, Library, Ink, Notes, Presenter, PresenterWin, importLibrary, Thumbs, Overview, FileDB, Facts, moveScene, duplicateScene, deleteScene, deleteTopic };\n})();\n`;
 const version = crypto.createHash('sha1').update(app + R('src/shell.html')).digest('hex').slice(0, 10);
 fs.writeFileSync(path.join(OUT, 'app.js'), app);
 fs.mkdirSync(path.join(OUT, 'data'), { recursive: true }); cp('build/world.js', 'data/world.js');

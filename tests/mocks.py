@@ -6,11 +6,18 @@ COMMONS={"query":{"pages":{str(i):{"title":f"File:Sample {i}.jpg","index":i,"ima
 PHOTON={"features":[{"geometry":{"coordinates":[28.98,41.01],"type":"Point"},"properties":{"osm_type":"R","osm_id":1,"name":"Istanbul","country":"Turkey","type":"city","extent":[28.5,41.3,29.5,40.8]}}]}
 NOMI=[{"geojson":{"type":"Polygon","coordinates":[[[28.6,40.9],[29.3,40.9],[29.3,41.2],[28.6,41.2],[28.6,40.9]]]}}]
 A={'access-control-allow-origin':'*'}
+def wdrow(**k): return {f:({"type":"literal","value":v} if f.endswith('Label') else {"type":"uri" if isinstance(v,str) and v.startswith('http') else "literal","value":str(v)}) for f,v in k.items()}
+RO=dict(c="http://www.wikidata.org/entity/Q218",cLabel="Romania",flag="http://commons.wikimedia.org/wiki/Special:FilePath/Flag%20of%20Romania.svg",capLabel="Bucharest",area="238397",gdp="351003000000",headLabel="Sample Head",art="https://en.wikipedia.org/wiki/Romania")
+WIKIDATA={"results":{"bindings":[wdrow(**RO,pop="19053815"),wdrow(**RO,pop="19317984")]}}
+WIKIDATA_CALLS=[]
 async def route(r):
     u=r.request.url
     if u.startswith('http://localhost'): return await r.continue_()
     if 'upload.wikimedia.org' in u: return await r.fulfill(body=SVG, content_type='image/svg+xml')
     if 'list=search' in u: return await r.fulfill(json=WSEARCH, headers=A)
+    if 'query.wikidata.org/sparql' in u:
+        WIKIDATA_CALLS.append(u); return await r.fulfill(json=WIKIDATA if 'P299%20%22642%22' in u else {"results":{"bindings":[]}}, headers=A)
+    if 'Special:FilePath' in u: return await r.fulfill(body=SVG, content_type='image/svg+xml')
     if 'commons.wikimedia.org' in u: return await r.fulfill(json=COMMONS, headers=A)
     if 'action=parse' in u:
         import urllib.parse as up; t=up.parse_qs(up.urlparse(u).query).get('page',['X'])[0]; return await r.fulfill(json=parse(t), headers=A)
