@@ -9,7 +9,7 @@
 
 ## State
 - Tests: 84 PASS, 0 failures (4 new: Port Said-Suez 146 km within 1 %, nmi toggle, Keep, Escape).
-- One run hit a MapLibre "Maximum call stack size exceeded" (in `_calcMatrices`) when the test called `jumpTo` while a flight was running; the test now waits for the map to be still and the next run was clean. Page-error stacks in tests are now kept to 1500 chars in case it comes back.
+- One run hit a MapLibre "Maximum call stack size exceeded" (in `_calcMatrices`). Cause not confirmed; likely the test's `jumpTo` landing during a flight. The test now waits for the map to be still and the next run was clean. Page-error stacks in tests are now kept to 1500 chars in case it comes back.
 - Checked `tests/out/map_measure.png`. No phone screenshot of the measure tool yet.
 - Uncommitted: none (after this handoff commit).
 - Pushed: no.
