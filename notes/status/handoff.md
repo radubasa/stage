@@ -13,7 +13,7 @@
 - Tests: 90 PASS, 0 failures (6 new: kind icons + large, plain pin unchanged, minZoom hide/show, right-click menu, kind serializes, undo).
 - Checked `tests/out/map_pin_kinds.png`. No phone screenshot of pin kinds or of the long-press menu yet.
 - Uncommitted: none (after this handoff commit).
-- Pushed: no (main is 5 commits ahead of origin).
+- Pushed: yes (3fd7790 and earlier; this note is the only local commit).
 
 ## Next sub-step
 Prompt 6 in `notes/prompts.md` (roadmap 6, presenter view follow-ups): current/next scene thumbnails in the presenter window, notes editable there, target duration with a warning colour. Files: `src/js/75-presenter.js`, `src/shell.html`; check with the presenter tests in `tests/test_web.py`.
@@ -24,5 +24,4 @@ Prompt 6 in `notes/prompts.md` (roadmap 6, presenter view follow-ups): current/n
 - Maybe: arrows / dash toggle on an existing route by clicking it
 
 ## Open questions for the owner
-- Push `main` now?
 - Should `.gitattributes` force LF for `src/`, `build/` and `docs/`? (CRLF warnings on Windows.)
