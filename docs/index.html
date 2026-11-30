@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Stage</title>
 
-<link rel="stylesheet" href="vendor/maplibre-gl.css?v=0dd1f4b679">
+<link rel="stylesheet" href="vendor/maplibre-gl.css?v=11fd52c08f">
 <style>
 @font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(vendor/inter.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(vendor/inter-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
@@ -369,7 +369,17 @@ body.pv{overflow:auto}
 .pv-tools{display:flex;align-items:center;gap:2px}
 .pv-time{font-size:40px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;padding:0 10px 0 6px;min-width:3.2em;text-align:right}
 .pv-time.paused{color:#ffd60a}
-.pv-main{border-radius:26px;padding:clamp(20px,3vw,36px) clamp(22px,3.4vw,44px);display:flex;flex-direction:column;min-height:0;gap:14px}
+.pv-time.warn{color:#ff9f0a}.pv-time.over{color:#ff453a}.pv-time.paused.warn,.pv-time.paused.over{opacity:.7}
+.pv-goal{background:none;border:0;color:var(--ink-3);font:inherit;font-size:17px;font-weight:500;padding:6px 8px;margin-right:4px;border-radius:9px;cursor:pointer;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pv-goal:hover{background:rgba(255,255,255,.08);color:var(--ink-2)}.pv-goal.set{color:var(--ink-2)}
+.pv-goal-in{width:5.2em;height:36px;margin-right:4px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);font:inherit;font-size:17px}
+.pv-goal-in:focus{outline:2px solid var(--accent);outline-offset:0}
+#pvEdit.on{color:var(--accent)}
+.pv-main{border-radius:26px;padding:clamp(20px,3vw,36px) clamp(22px,3.4vw,44px);display:grid;grid-template-columns:minmax(0,1fr) auto;min-height:0;gap:clamp(16px,2.4vw,32px)}
+.pv-text{display:flex;flex-direction:column;min-height:0;min-width:0;gap:14px}
+.pv-now{width:clamp(180px,26vw,380px);align-self:start;border-radius:14px}.pv-now[hidden]{display:none}
+.pv-edit{display:block;width:100%;resize:none;border:0;border-radius:14px;padding:10px 12px;margin:-10px -12px;background:rgba(255,255,255,.05);color:var(--ink);font-family:inherit;box-shadow:inset 0 0 0 1px var(--line)}
+.pv-edit:focus{outline:none;box-shadow:inset 0 0 0 2px var(--accent)}.pv-edit[hidden]{display:none}
 .pv-main.swap{animation:pvswap .38s var(--ease)}
 @keyframes pvswap{from{opacity:.25;transform:translateY(8px)}to{opacity:1;transform:none}}
 .pv-main h1{margin:0;font-size:calc(clamp(30px,3.6vw,52px) * var(--pvz));line-height:1.12;letter-spacing:-.015em}
@@ -379,10 +389,12 @@ body.pv{overflow:auto}
 .pv-big{height:auto;min-height:84px;justify-content:center;font-size:22px;border-radius:20px}
 .pv-big .i{width:28px;height:28px}
 .pv-big:disabled{opacity:.35;cursor:default}
-.pv-next{border-radius:20px;padding:12px 20px;display:flex;flex-direction:column;justify-content:center;min-width:0}
+.pv-next{border-radius:20px;padding:12px 16px;display:flex;align-items:center;gap:14px;min-width:0}
+.pv-next .th{width:clamp(90px,10vw,150px);flex:none;border-radius:9px}.pv-next .th[hidden]{display:none}
+.pv-nt{display:flex;flex-direction:column;justify-content:center;min-width:0}
 .pv-next small{color:var(--ink-3);font-size:14px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
 .pv-next b{font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:640px){#pv{padding:12px;gap:12px}.pv-foot{grid-template-columns:1fr 1fr}.pv-next{grid-column:1/-1;grid-row:1}.pv-time{font-size:30px}}
+@media (max-width:640px){#pv{padding:12px;gap:12px}.pv-main{grid-template-columns:minmax(0,1fr)}.pv-now{display:none}.pv-next .th{width:80px}.pv-foot{grid-template-columns:1fr 1fr}.pv-next{grid-column:1/-1;grid-row:1}.pv-time{font-size:30px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation:none!important}}
 </style>
 </head>
@@ -450,6 +462,7 @@ body.pv{overflow:auto}
       <div><span>Library: move the selected scene</span><span><kbd>Alt</kbd><kbd>←</kbd><kbd>→</kbd></span></div>
       <div><span>Speaker notes for this scene</span><span><kbd>⇧N</kbd></span></div>
       <div><span>Presenter view: notes, next scene, timer</span><span><kbd>⇧P</kbd></span></div>
+      <div><span>Presenter window: edit notes / pause timer</span><span><kbd>E</kbd><kbd>T</kbd></span></div>
       <div><span>Globe or flat map / spin the globe</span><span><kbd>G</kbd><kbd>O</kbd></span></div>
       <div><span>Map pin: kind, size, show from zoom</span><span><kbd>right-click</kbd><kbd>hold</kbd></span></div>
       <div><span>Whiteboard: select, pen, highlighter</span><span><kbd>V</kbd><kbd>P</kbd><kbd>H</kbd></span></div>
@@ -468,9 +481,9 @@ body.pv{overflow:auto}
 <input type="file" id="fileIn" multiple accept=".pdf,image/*,video/*,audio/*,.json">
 <input type="file" id="importIn" accept=".json,application/json">
 
-<script src="vendor/maplibre-gl.js?v=0dd1f4b679"></script>
-<script src="vendor/topojson-client.min.js?v=0dd1f4b679"></script>
-<script src="data/world.js?v=0dd1f4b679"></script>
-<script src="app.js?v=0dd1f4b679"></script>
+<script src="vendor/maplibre-gl.js?v=11fd52c08f"></script>
+<script src="vendor/topojson-client.min.js?v=11fd52c08f"></script>
+<script src="data/world.js?v=11fd52c08f"></script>
+<script src="app.js?v=11fd52c08f"></script>
 </body>
 </html>

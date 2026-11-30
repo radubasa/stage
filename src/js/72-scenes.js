@@ -85,7 +85,7 @@ const Thumbs = {
   forget(id) { const u = this.urls.get(id); if (u) URL.revokeObjectURL(u); this.urls.delete(id); },
   async put(id, blob) {
     await FileDB.put({ id: this.key(id), thumb: id, name: '', type: 'image/jpeg', size: blob.size, added: Date.now(), blob });
-    this.forget(id); this.urls.set(id, URL.createObjectURL(blob)); this.paint(id);
+    this.forget(id); this.urls.set(id, URL.createObjectURL(blob)); this.paint(id); Presenter.thumb(id);
   },
   async del(ids) { for (const id of [].concat(ids)) { this.toks.delete(id); this.forget(id); await FileDB.del(this.key(id)); } },
   async copy(from, to) { const r = await FileDB.get(this.key(from)); if (r?.blob) await this.put(to, r.blob); },

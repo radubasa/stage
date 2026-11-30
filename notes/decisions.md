@@ -9,6 +9,7 @@ Don't re-open these unless the owner asks. One line each: date - decision - why.
 - 2026-11 - Website, installed web app and Windows app keep separate data; no sync yet (backlog 7).
 - 2026-11 - Scene thumbnails live in IndexedDB (`thumb-<scene id>`), not in `localStorage` - localStorage is small and synchronous.
 - 2026-11 - Presenter view is the same `index.html` opened with `#presenter`, talking over `BroadcastChannel('stage-presenter')` - no second app to maintain.
+- 2026-11 - Presenter edits (notes, target duration) are sent to the stage window, which alone writes `stage.topics`; the presenter only reads FileDB (thumbnails). Target duration is per topic (`t.dur`, minutes).
 - 2026-11 - No `alert/confirm/prompt`; destructive actions ask inline or can be undone - the Claude preview blocks dialogs, and it feels calmer.
 - 2026-11-28 - Working format: one sub-step per session, `/handoff`, owner runs `/clear`, next session continues per `notes/status/handoff.md`.
 - 2026-11-28 - `npm` scripts run Python through `tools/py.js` - on Windows `python3` is often only the Store alias.

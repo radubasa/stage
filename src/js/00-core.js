@@ -125,6 +125,8 @@ const FileDB = (() => {
     async all() { const r = await run('readonly', s => s.getAll()); const m = new Map((r || []).map(x => [x.id, x])); mem.forEach((v, k) => m.set(k, v)); return [...m.values()].sort((a, b) => b.added - a.added); },
     /* the user's own files: thumbnails carry a `thumb` field and are left out */
     async list() { return (await this.all()).filter(x => !x.thumb); },
+    /* drop the in-memory copy so the next get() reads IndexedDB (another window may have rewritten it) */
+    forget(id) { mem.delete(id); },
     async del(id) { mem.delete(id); await run('readwrite', s => s.delete(id)); }
   };
 })();
