@@ -1,26 +1,26 @@
-# Handoff - 2026-11-29
+# Handoff - 2026-11-30
 
 ## Done this session
-- db385d8 Map: free text labels and arrows on routes (roadmap 3, prompt 3)
-  - Text tool (`T` icon): click, type, Enter; Escape drops a new label; drag to move while the tool is on; double-click edits; empty text removes. `st.texts = [{ll, t, c}]`, `renderTexts()` / `editText()` in `20-map.js`; `.mtext` CSS = pin-label glass + colour edge.
-  - Undo, Clear menu ("Clear text") and scene thumbnails (`72-scenes.js`) include texts.
-  - Route tool "Arrows on new routes" switch -> `routes[i].arrow`; layer `ov-route-arrow` (line-placed symbol, spacing 170 px), images `ov-arr-<colour>` drawn by `arrowImg()` on `styleimagemissing`.
-  - Sample "Who controls the straits": route arrows, "Black Sea" and "Aegean Sea" texts ("Sea of Marmara" dropped: it covered the Bosporus pin on a phone).
-  - README map line, CLAUDE.md map notes, two lines in notes/decisions.md.
+- 75d15d1 Map: Measure tool (roadmap 4, prompt 4)
+  - Ruler icon in the map toolbar. Clicks add points to `this.draft` (dashed `ov-draft` line, new dark `ov-draft-case` under it so it shows on light styles).
+  - `measureChip()`: glass DOM marker at the last point with the live great-circle total (`gcDist()`, haversine, R 6371.0088 km; `fmtDist()`), unit button km/nmi (session-wide `MUNIT`), "Keep" button.
+  - Keep = plain route + `st.texts` label with the distance, one undo step. Esc clears, second Esc leaves the tool.
+  - `.mchip` CSS in shell.html; README map line, CLAUDE.md map note, one line in notes/decisions.md.
 
 ## State
-- Tests: 80 PASS, 0 failures (7 new: write, Escape, drag, undo x2, arrow switch, sample render).
-- Checked `tests/out/map_text.png`, `map_arrows.png`, `phone_map_text.png`. On the phone the short straits route shows no arrowhead (line shorter than the symbol spacing); fine for now.
+- Tests: 84 PASS, 0 failures (4 new: Port Said-Suez 146 km within 1 %, nmi toggle, Keep, Escape).
+- One run hit a MapLibre "Maximum call stack size exceeded" (in `_calcMatrices`) when the test called `jumpTo` while a flight was running; the test now waits for the map to be still and the next run was clean. Page-error stacks in tests are now kept to 1500 chars in case it comes back.
+- Checked `tests/out/map_measure.png`. No phone screenshot of the measure tool yet.
 - Uncommitted: none (after this handoff commit).
-- Pushed: yes (up to 2d5e942).
+- Pushed: no.
 
 ## Next sub-step
-Prompt 4 in `notes/prompts.md`: distance measuring tool (roadmap 4). Check the TV and phone screenshots.
+Owner's first live run -> `notes/status/live-run.md` -> prompt 1 in `notes/prompts.md` (fixes). If the owner hasn't done the run yet: prompt 5 (pin styles, roadmap 5).
 
 ## After that
-- Owner's first live run -> `notes/status/live-run.md` -> prompt 1 (fixes)
 - Roadmap 5: pin styles
-- Maybe: arrows / dash toggle on an existing route by clicking it (now both only apply to new routes)
+- Maybe: arrows / dash toggle on an existing route by clicking it
+- Maybe: measure chip check on a phone screenshot
 
 ## Open questions for the owner
 - Should `.gitattributes` force LF for `src/`, `build/` and `docs/`? (CRLF warnings on Windows.)
