@@ -1,27 +1,27 @@
-# Handoff - 2026-11-30
+# Handoff - 2026-12-01
 
 ## Done this session
-- 8de9a8b Presenter follow-ups (roadmap 6, prompt 6)
-  - Presenter state now carries `sid`, `nextId`, layouts, `tid`, `dur`.
-  - Current-scene thumbnail beside the notes and next-scene thumbnail in the Next card, read from FileDB; `Thumbs.put` posts `{type:'thumb', id}` and the presenter reloads it (`FileDB.forget` drops the in-memory copy). On phones only the next one shows.
-  - Target duration per topic (`t.dur`, minutes): "Target" button next to the timer, number input; amber in the last 10 %, red past it. Sent as `{type:'dur', tid, min}`; the stage window saves it.
-  - Notes editable in the presenter (E or pencil, Esc ends): `{type:'notes', sid, text}`, saved by scene id; the stage's notes editor refreshes if it shows that scene and isn't focused.
-  - `PresenterWin` added to `window.Stage`; help row, README, CLAUDE.md, decisions line.
+- 02dd58d Country fact card (roadmap 7, prompt 7)
+  - New `src/js/22-facts.js`: `Facts.get(code, name)` = one Wikidata SPARQL query per country + language (ISO numeric P299; `X-` places by English article; dissolved states filtered), promise cached in memory; `fmtBig`, `fmtArea`.
+  - Map: plain click on a country (no tool, zoom <= 7) opens a glass card after 280 ms (double-click cancels): flag, capital, population, area, GDP, head of state, "Open in Wikipedia" (`App.openWiki`). Closes on Esc, click elsewhere, tool change, `apply()`, destroy. Country outlined while open. Placed beside the click, or centred and slid inside narrow panels.
+  - Mocks: `query.wikidata.org/sparql` (Romania for code 642, empty otherwise, calls logged in `WIKIDATA_CALLS`) and Commons `Special:FilePath` flags. 8 new checks; screenshots `map_fact.png`, `phone_fact.png`.
+  - README feature row + credits, CLAUDE.md Map section + Outside services, decisions line, `Facts` in `window.Stage`.
 
 ## State
-- Tests: 104 PASS, 0 failures (13 new presenter checks).
-- Flaky: first run had a MapLibre "Maximum call stack size exceeded" (resize -> globe `_calcMatrices`), same as seen once before; next two runs clean. Cause still unknown.
-- Checked `tests/out/presenter_warn.png`, `presenter_edit.png`, `presenter_narrow.png`.
+- Tests: 112 PASS, 0 failures (a run takes ~10 min).
+- quiet.py crashes printing non-ASCII on a cp1252 console; run it with `PYTHONIOENCODING=utf-8` (or fix quiet.py to print with errors='replace').
+- Cosmetic: on the phone the MapLibre attribution chip draws over the card's bottom-right corner (`.fact{z-index:3}` had no effect).
 - Uncommitted: none (after this handoff commit).
 - Pushed: no.
 
 ## Next sub-step
-Prompt 7 in `notes/prompts.md` (roadmap 7): country fact card (Wikidata). Read the prompt and the Map section of CLAUDE.md; add the service to README and "Outside services used"; mock it in `tests/mocks.py`.
+Prompt 8 in `notes/prompts.md` (roadmap 8, step 1): load a GeoJSON/TopoJSON/KML file from the File library as a coloured map layer (`st.layers`).
 
 ## After that
-- Maybe: the MapLibre stack-overflow flake: catch which test resizes the globe at the time (log the test step with the page error)
-- Maybe: phone screenshot of a long-press pin menu and of pin kinds
+- Small: fix quiet.py encoding; lift the fact card above the attribution chip
+- Maybe: the MapLibre stack-overflow flake (log the test step with the page error)
 - Maybe: arrows / dash toggle on an existing route by clicking it
 
 ## Open questions for the owner
 - Should `.gitattributes` force LF for `src/`, `build/` and `docs/`? (CRLF warnings on Windows.)
+- Fact card uses Wikidata's live values; GDP assumed USD (almost always true there). OK?
