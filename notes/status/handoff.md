@@ -12,7 +12,7 @@
 - quiet.py crashes printing non-ASCII on a cp1252 console; run it with `PYTHONIOENCODING=utf-8` (or fix quiet.py to print with errors='replace').
 - Cosmetic: on the phone the MapLibre attribution chip draws over the card's bottom-right corner (`.fact{z-index:3}` had no effect).
 - Uncommitted: none (after this handoff commit).
-- Pushed: no.
+- Pushed: yes (f75974c).
 
 ## Next sub-step
 Prompt 8 in `notes/prompts.md` (roadmap 8, step 1): load a GeoJSON/TopoJSON/KML file from the File library as a coloured map layer (`st.layers`).
