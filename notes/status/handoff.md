@@ -1,26 +1,28 @@
 # Handoff - 2026-11-30
 
 ## Done this session
-- 75d15d1 Map: Measure tool (roadmap 4, prompt 4)
-  - Ruler icon in the map toolbar. Clicks add points to `this.draft` (dashed `ov-draft` line, new dark `ov-draft-case` under it so it shows on light styles).
-  - `measureChip()`: glass DOM marker at the last point with the live great-circle total (`gcDist()`, haversine, R 6371.0088 km; `fmtDist()`), unit button km/nmi (session-wide `MUNIT`), "Keep" button.
-  - Keep = plain route + `st.texts` label with the distance, one undo step. Esc clears, second Esc leaves the tool.
-  - `.mchip` CSS in shell.html; README map line, CLAUDE.md map note, one line in notes/decisions.md.
+- Pin drift (Bab-el-Mandeb, Yemen/Djibouti): could not reproduce on the current build (real GPU, real Esri tiles, 100/125/150 % scaling, flight in/back, direct open, reload, wheel/pinch zoom, window resize, DPR change: pins within 1-3 px of a GL dot at the same spot every frame). Owner checked again: all clear. No code change.
+- c423a77 Map: pin kinds (roadmap 5, prompt 5)
+  - Optional pin fields `kind` (dot, port, chokepoint, city, battle, star), `size: 'large'`, `minZoom`; no kind = the old dot.
+  - Kind icons are new `IP` entries (white stroke in a coloured disc); `.pin.ico`, `.pin.big`, `.pin.hid` CSS in shell.html.
+  - `pinMenu()` on right-click or 450 ms touch hold: kind, size, show from zoom (every / 4 / 6 / 8 / now), edit label, delete; one undo step each. `pinVis()` on `zoom`.
+  - Red Sea sample: ports, large choke points, Cape star; Yemen/Djibouti `minZoom: 6`. Thumbnails skip hidden pins.
+  - Help row, README map line, CLAUDE.md map note, notes/decisions.md line.
 
 ## State
-- Tests: 84 PASS, 0 failures (4 new: Port Said-Suez 146 km within 1 %, nmi toggle, Keep, Escape).
-- One run hit a MapLibre "Maximum call stack size exceeded" (in `_calcMatrices`). Cause not confirmed; likely the test's `jumpTo` landing during a flight. The test now waits for the map to be still and the next run was clean. Page-error stacks in tests are now kept to 1500 chars in case it comes back.
-- Checked `tests/out/map_measure.png`. No phone screenshot of the measure tool yet.
+- Tests: 90 PASS, 0 failures (6 new: kind icons + large, plain pin unchanged, minZoom hide/show, right-click menu, kind serializes, undo).
+- Checked `tests/out/map_pin_kinds.png`. No phone screenshot of pin kinds or of the long-press menu yet.
 - Uncommitted: none (after this handoff commit).
-- Pushed: no.
+- Pushed: no (main is 5 commits ahead of origin).
 
 ## Next sub-step
-Owner's first live run -> `notes/status/live-run.md` -> prompt 1 in `notes/prompts.md` (fixes). If the owner hasn't done the run yet: prompt 5 (pin styles, roadmap 5).
+Prompt 6 in `notes/prompts.md` (roadmap 6, presenter view follow-ups): current/next scene thumbnails in the presenter window, notes editable there, target duration with a warning colour. Files: `src/js/75-presenter.js`, `src/shell.html`; check with the presenter tests in `tests/test_web.py`.
 
 ## After that
-- Roadmap 5: pin styles
+- Prompt 7: country fact card (Wikidata)
+- Maybe: phone screenshot of a long-press pin menu and of pin kinds
 - Maybe: arrows / dash toggle on an existing route by clicking it
-- Maybe: measure chip check on a phone screenshot
 
 ## Open questions for the owner
+- Push `main` now?
 - Should `.gitattributes` force LF for `src/`, `build/` and `docs/`? (CRLF warnings on Windows.)
