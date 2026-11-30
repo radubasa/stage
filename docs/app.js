@@ -36,6 +36,13 @@ const IP = {
   mountain: 'M2.5 19.5l6.2-10.5 4.1 6.3 2.4-3.3 6.3 7.5z',
   paint: 'M12 3s6.2 6.6 6.2 11.1a6.2 6.2 0 0 1-12.4 0C5.8 9.6 12 3 12 3z',
   pin: 'M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21zM12 7.3a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z',
+  /* pin kinds (drawn white inside a coloured disc) */
+  dot: 'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
+  port: 'M12 3.5a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM12 7.9V20.5M8 11h8M4.5 13.5a7.5 7 0 0 0 15 0',
+  chokepoint: 'M5 3.5c4.5 4.5 4.5 12.5 0 17M19 3.5c-4.5 4.5-4.5 12.5 0 17M12 7v10',
+  city: 'M3.5 20.5h17M5.5 20.5v-9l5-3v12M10.5 20.5V4.5l8 4v12M13.5 11h2M13.5 14h2M13.5 17h2',
+  battle: 'M5 4l10.5 10.5M19 4L8.5 14.5M13 17l4.5-4.5M6.5 12.5L11 17M16 16l3.5 3.5M8 16l-3.5 3.5',
+  star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z',
   poly: 'M5 8.5L11.5 4l7.5 4.5-2 10.5H7.5zM5 8.5h0',
   cursor: 'M6 3.5l12 7.2-5.3 1.4 3.1 5.6-2.4 1.3-3.1-5.6L6 17.3z', line: 'M5 19L19 5', carrow: 'M5 18.5c2-7 6.5-11 12.5-12.3M13.2 4.4l4.6 1.8-1.9 4.4',
   rect: 'M4.5 6.5h15v11h-15z', ellipse: 'M12 6c4.7 0 8 2.7 8 6s-3.3 6-8 6-8-2.7-8-6 3.3-6 8-6z', sticky: 'M5 4.5h14v9.5l-5 5H5zM14 19v-5h5',
@@ -500,6 +507,9 @@ function densify(pts) {
   return out;
 }
 
+const PIN_KINDS = ['dot', 'port', 'chokepoint', 'city', 'battle', 'star'];
+const PIN_NAMES = { dot: 'Dot', port: 'Port', chokepoint: 'Choke point', city: 'City', battle: 'Battle', star: 'Star' };
+
 VIEWS.map = class {
   constructor(host, st, opts = {}) {
     this.type = 'map'; this.host = host; this.st = Object.assign(defaultState('map'), st);
@@ -525,6 +535,7 @@ VIEWS.map = class {
     m.on('projectiontransition', () => { const f = this.fly; if (f && m.isMoving()) { m.stop(); this.flyCam(f); } });
     /* arrowheads on routes: one small image per route colour, made when a layer first asks for it (also after every style change) */
     m.on('styleimagemissing', e => { if (e.id.startsWith('ov-arr-') && !m.hasImage(e.id)) m.addImage(e.id, arrowImg(e.id.slice(7)), { pixelRatio: 2 }); });
+    m.on('zoom', () => this.pinVis());
     m.on('click', e => this.onClick(e));
     m.on('mousemove', e => this.onMove(e));
     m.on('dblclick', e => { if (this.tool === 'route' || this.tool === 'poly') { e.preventDefault(); this.finishRoute(); } });
@@ -638,16 +649,48 @@ VIEWS.map = class {
       if (m.getLayer('ov-hill')) m.removeLayer('ov-hill');
     }
   }
+  /* pins: { ll, label, c, kind?, size?, minZoom? }. No kind = the plain dot of old scenes. Kinds get a white stroke icon in a coloured disc;
+     size 'large' makes them bigger; minZoom hides the pin while the map is zoomed out further. Right-click or long-press opens the pin menu. */
   renderPins() {
     this.markers.forEach(mk => mk.remove()); this.markers = [];
     if (!this.map) return;
     (this.st.pins || []).forEach((p, i) => {
-      const e = el(`<div class="pin" style="--c:${esc(p.c || '#ff453a')}"><span class="lbl"></span></div>`);
+      const k = PIN_KINDS.includes(p.kind) && p.kind !== 'dot' ? p.kind : '';
+      const e = el(`<div class="pin${k ? ' ico k-' + k : ''}${p.size === 'large' ? ' big' : ''}" style="--c:${esc(p.c || '#ff453a')}">${k ? icon(k) : ''}<span class="lbl"></span></div>`);
       const lbl = $('.lbl', e); lbl.textContent = p.label || '';
       if (p._new) { e.classList.add('new'); delete p._new; }
       e.addEventListener('click', ev => { if (this.tool === 'pin') { ev.stopPropagation(); this.snap(); this.st.pins.splice(i, 1); this.renderPins(); this.host.changed(); } });
       e.addEventListener('dblclick', ev => { ev.stopPropagation(); this.editLabel(i, lbl); });
+      e.addEventListener('contextmenu', ev => { ev.preventDefault(); ev.stopPropagation(); this.pinMenu(i, e); });
+      e.addEventListener('mousedown', ev => { if (ev.button === 2) ev.stopPropagation(); });   // keep MapLibre from starting a right-drag rotate
+      let hold = null, at = null;
+      e.addEventListener('pointerdown', ev => { if (ev.pointerType !== 'touch') return; at = [ev.clientX, ev.clientY]; clearTimeout(hold); hold = setTimeout(() => { hold = null; this.pinMenu(i, e); }, 450); });
+      e.addEventListener('pointermove', ev => { if (hold && Math.hypot(ev.clientX - at[0], ev.clientY - at[1]) > 8) { clearTimeout(hold); hold = null; } });
+      ['pointerup', 'pointercancel'].forEach(t => e.addEventListener(t, () => { clearTimeout(hold); hold = null; }));
       this.markers.push(new maplibregl.Marker({ element: e, anchor: 'center' }).setLngLat(p.ll).addTo(this.map));
+    });
+    this.pinVis();
+  }
+  pinVis() {
+    const z = this.map?.getZoom() ?? 0;
+    this.markers.forEach((mk, i) => { const p = this.st.pins[i]; mk.getElement().classList.toggle('hid', !!(p && p.minZoom && z < p.minZoom - 1e-6)); });
+  }
+  pinMenu(i, e) {
+    const p = this.st.pins[i]; if (!p) return;
+    const kind = PIN_KINDS.includes(p.kind) ? p.kind : 'dot', mz = p.minZoom || 0, z = Math.floor(this.map.getZoom());
+    const zooms = [...new Set([4, 6, 8, z])].filter(n => n > 1 && n < 19).sort((a, b) => a - b);
+    Menu.open(e, [{ label: 'Pin' }, ...PIN_KINDS.map(k => ({ id: 'k:' + k, text: PIN_NAMES[k], icon: k, on: k === kind })), '-',
+      { id: 's:normal', text: 'Normal size', on: p.size !== 'large' }, { id: 's:large', text: 'Large', on: p.size === 'large' }, '-',
+      { label: 'Show' }, { id: 'z:0', text: 'At every zoom', on: !mz }, ...zooms.map(n => ({ id: 'z:' + n, text: `From zoom ${n}${n === z ? ' (now)' : ''}`, on: mz === n })), '-',
+      { id: 'label', text: 'Edit label', icon: 'edit' }, { id: 'del', text: 'Delete pin', icon: 'trash' }], id => {
+      if (id === 'label') return this.editLabel(i, $('.lbl', e));
+      this.snap();
+      if (id === 'del') this.st.pins.splice(i, 1);
+      else { const [a, v] = id.split(':');
+        if (a === 'k') { if (v === 'dot') delete p.kind; else p.kind = v; }
+        if (a === 's') { if (v === 'large') p.size = 'large'; else delete p.size; }
+        if (a === 'z') { if (+v) p.minZoom = +v; else delete p.minZoom; } }
+      this.renderPins(); this.host.changed();
     });
   }
   /* free text on the map, no pin: st.texts = [{ ll, t, c }]. Same glass look as pin labels with a colour edge; drag to move with the Text tool on */
@@ -2168,7 +2211,7 @@ async function paneShot(v) {
   if (!v) return null;
   if (v.type === 'map' && v.map) {
     const f = await mapFrame(v.map); if (!f) return null; const m = v.map, box = v.el.getBoundingClientRect();
-    return { src: f, sw: f.width, sh: f.height, box, after: (c, [x, y, w]) => { (v.st.pins || []).forEach(p => { try { const q = m.project(p.ll), s = w / box.width; c.beginPath(); c.arc(x + q.x * s, y + q.y * s, 3, 0, 7); c.fillStyle = p.c || '#ff453a'; c.fill(); c.lineWidth = 1.2; c.strokeStyle = '#fff'; c.stroke(); } catch (e) { } });
+    return { src: f, sw: f.width, sh: f.height, box, after: (c, [x, y, w]) => { (v.st.pins || []).forEach(p => { if (p.minZoom && m.getZoom() < p.minZoom) return; try { const q = m.project(p.ll), s = w / box.width; c.beginPath(); c.arc(x + q.x * s, y + q.y * s, (p.kind && p.kind !== 'dot' ? 4 : 3) * (p.size === 'large' ? 1.4 : 1), 0, 7); c.fillStyle = p.c || '#ff453a'; c.fill(); c.lineWidth = 1.2; c.strokeStyle = '#fff'; c.stroke(); } catch (e) { } });
       /* free map text: a small dark chip so it reads at thumbnail size */
       (v.st.texts || []).forEach(t => { try { const q = m.project(t.ll), s = w / box.width, fs = Math.max(7, 15 * s); c.font = `600 ${fs}px Inter, sans-serif`; const tw = c.measureText(t.t).width, cx = x + q.x * s, cy = y + q.y * s;
         c.fillStyle = 'rgba(18,18,20,.8)'; c.fillRect(cx - tw / 2 - 3, cy - fs * .7, tw + 6, fs * 1.4); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t.t, cx, cy); c.textAlign = 'start'; } catch (e) { } }); } };
@@ -2525,14 +2568,14 @@ function sampleTopics() {
   const N = text => ({ type: 'note', text });
   const S = (name, layout, panes, ratios) => ({ id: 's' + uid(), name, layout, ratios: ratios || { focus: .64, two: .5 }, panes });
   const T = (name, scenes) => ({ id: 't' + uid(), sample: true, name, scenes });
-  const pin = (ll, label, c = '#ff453a') => ({ ll, label, c });
+  const pin = (ll, label, c = '#ff453a', o) => ({ ll, label, c, ...o });
 
   /* Red Sea */
   const suez = [[122.2, 30.9], [121.5, 25.8], [118.8, 23.2], [114.5, 19.5], [109.5, 10.5], [104.8, 2.0], [104.4, 1.3], [103.8, 1.18], [101.5, 2.7], [98.0, 5.8], [94.5, 6.0], [80.6, 5.4], [65.0, 12.0], [54.5, 13.0], [45.0, 12.0], [43.6, 12.42], [43.37, 12.58], [42.4, 13.5], [40.5, 16.5], [38.5, 20.5], [36.2, 24.5], [33.9, 27.6], [33.2, 28.3], [32.6, 29.6], [32.565, 29.94], [32.5, 30.1], [32.42, 30.25], [32.37, 30.38], [32.33, 30.52], [32.29, 30.58], [32.31, 30.75], [32.32, 31.0], [32.32, 31.4], [28.0, 33.2], [21.0, 34.6], [14.6, 36.3], [11.2, 37.4], [6.0, 37.6], [0.0, 37.0], [-5.0, 35.95], [-6.3, 36.0], [-9.3, 36.8], [-9.9, 39.5], [-9.8, 43.2], [-5.6, 48.6], [-2.0, 49.9], [1.4, 50.9], [3.5, 51.8], [4.0, 51.98]];
   const cape = [[80.6, 5.4], [72.0, -8.0], [62.0, -28.0], [46.0, -33.5], [30.0, -36.0], [20.0, -37.0], [16.5, -34.0], [5.0, -15.0], [-12.0, 3.0], [-20.5, 15.0], [-16.0, 24.0], [-19.0, 27.0], [-15.0, 31.5], [-10.5, 36.8], [-9.9, 39.5]];
   const seaRoutes = [{ pts: suez, c: '#0a84ff', dash: false }, { pts: cape, c: '#ffd60a', dash: true }];
   const drawOn = (rs, which = [0, 1]) => rs.map((r, i) => which.includes(i) ? { ...r, anim: true } : r);
-  const seaPins = [pin([121.47, 31.23], 'Shanghai'), pin([103.82, 1.35], 'Singapore'), pin([43.38, 12.58], 'Bab-el-Mandeb', '#ffd60a'), pin([32.35, 30.6], 'Suez Canal', '#0a84ff'), pin([18.47, -34.36], 'Cape of Good Hope', '#ffd60a'), pin([4.48, 51.92], 'Rotterdam')];
+  const seaPins = [pin([121.47, 31.23], 'Shanghai', undefined, { kind: 'port' }), pin([103.82, 1.35], 'Singapore', undefined, { kind: 'port' }), pin([43.38, 12.58], 'Bab-el-Mandeb', '#ffd60a', { kind: 'chokepoint', size: 'large' }), pin([32.35, 30.6], 'Suez Canal', '#0a84ff', { kind: 'chokepoint', size: 'large' }), pin([18.47, -34.36], 'Cape of Good Hope', '#ffd60a', { kind: 'star' }), pin([4.48, 51.92], 'Rotterdam', undefined, { kind: 'port' })];
 
   /* Black Sea */
   const bsPaint = { '642': '#0a84ff', '100': '#0a84ff', '792': '#0a84ff', '804': '#ffd60a', '643': '#ff453a', '268': '#30d158' };
@@ -2551,7 +2594,7 @@ function sampleTopics() {
   return [
     T('Red Sea shipping', [
       S('Two sea roads, Asia to Europe', 'focus', [M({ place: 'Asia to Europe', cam: { center: [62, 18], zoom: 2.25, bearing: 0, pitch: 0, h: 880 }, routes: drawOn(seaRoutes), pins: seaPins }), N('# Two sea roads from Asia to Europe\n- **Via Suez:** the Red Sea, then the canal\n- **Around Africa:** past the Cape of Good Hope\n- The Cape road is thousands of km longer\n\n==Choke point:== Bab-el-Mandeb, between Yemen and Djibouti'), W('Suez Canal')]),
-      S('Bab-el-Mandeb', 'two', [M({ style: 'satellite', place: 'Bab-el-Mandeb', cam: { center: [43.35, 12.62], zoom: 8.1, bearing: -20, pitch: 50, h: 785 }, routes: seaRoutes, pins: [pin([43.62, 12.86], 'Yemen'), pin([43.18, 12.36], 'Djibouti')] }), W('Bab-el-Mandeb')]),
+      S('Bab-el-Mandeb', 'two', [M({ style: 'satellite', place: 'Bab-el-Mandeb', cam: { center: [43.35, 12.62], zoom: 8.1, bearing: -20, pitch: 50, h: 785 }, routes: seaRoutes, pins: [pin([43.62, 12.86], 'Yemen', undefined, { minZoom: 6 }), pin([43.18, 12.36], 'Djibouti', undefined, { minZoom: 6 })] }), W('Bab-el-Mandeb')]),
       S('The Suez Canal', 'two', [M({ style: 'satellite', place: 'Suez Canal', cam: { center: [32.42, 30.45], zoom: 8.3, bearing: 0, pitch: 45, h: 785 }, routes: seaRoutes, pins: [pin([32.3, 31.26], 'Port Said', '#0a84ff'), pin([32.27, 30.6], 'Ismailia', '#0a84ff'), pin([32.55, 29.97], 'Suez', '#0a84ff')] }), W('Suez Canal')]),
       S('The long way round', 'focus', [M({ place: 'Around Africa', cam: { center: [32, -2], zoom: 2.15, bearing: 0, pitch: 0, h: 880 }, routes: drawOn(seaRoutes, [1]), pins: seaPins }), W('Cape of Good Hope')])
     ]),

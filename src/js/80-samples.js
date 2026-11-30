@@ -5,14 +5,14 @@ function sampleTopics() {
   const N = text => ({ type: 'note', text });
   const S = (name, layout, panes, ratios) => ({ id: 's' + uid(), name, layout, ratios: ratios || { focus: .64, two: .5 }, panes });
   const T = (name, scenes) => ({ id: 't' + uid(), sample: true, name, scenes });
-  const pin = (ll, label, c = '#ff453a') => ({ ll, label, c });
+  const pin = (ll, label, c = '#ff453a', o) => ({ ll, label, c, ...o });
 
   /* Red Sea */
   const suez = [[122.2, 30.9], [121.5, 25.8], [118.8, 23.2], [114.5, 19.5], [109.5, 10.5], [104.8, 2.0], [104.4, 1.3], [103.8, 1.18], [101.5, 2.7], [98.0, 5.8], [94.5, 6.0], [80.6, 5.4], [65.0, 12.0], [54.5, 13.0], [45.0, 12.0], [43.6, 12.42], [43.37, 12.58], [42.4, 13.5], [40.5, 16.5], [38.5, 20.5], [36.2, 24.5], [33.9, 27.6], [33.2, 28.3], [32.6, 29.6], [32.565, 29.94], [32.5, 30.1], [32.42, 30.25], [32.37, 30.38], [32.33, 30.52], [32.29, 30.58], [32.31, 30.75], [32.32, 31.0], [32.32, 31.4], [28.0, 33.2], [21.0, 34.6], [14.6, 36.3], [11.2, 37.4], [6.0, 37.6], [0.0, 37.0], [-5.0, 35.95], [-6.3, 36.0], [-9.3, 36.8], [-9.9, 39.5], [-9.8, 43.2], [-5.6, 48.6], [-2.0, 49.9], [1.4, 50.9], [3.5, 51.8], [4.0, 51.98]];
   const cape = [[80.6, 5.4], [72.0, -8.0], [62.0, -28.0], [46.0, -33.5], [30.0, -36.0], [20.0, -37.0], [16.5, -34.0], [5.0, -15.0], [-12.0, 3.0], [-20.5, 15.0], [-16.0, 24.0], [-19.0, 27.0], [-15.0, 31.5], [-10.5, 36.8], [-9.9, 39.5]];
   const seaRoutes = [{ pts: suez, c: '#0a84ff', dash: false }, { pts: cape, c: '#ffd60a', dash: true }];
   const drawOn = (rs, which = [0, 1]) => rs.map((r, i) => which.includes(i) ? { ...r, anim: true } : r);
-  const seaPins = [pin([121.47, 31.23], 'Shanghai'), pin([103.82, 1.35], 'Singapore'), pin([43.38, 12.58], 'Bab-el-Mandeb', '#ffd60a'), pin([32.35, 30.6], 'Suez Canal', '#0a84ff'), pin([18.47, -34.36], 'Cape of Good Hope', '#ffd60a'), pin([4.48, 51.92], 'Rotterdam')];
+  const seaPins = [pin([121.47, 31.23], 'Shanghai', undefined, { kind: 'port' }), pin([103.82, 1.35], 'Singapore', undefined, { kind: 'port' }), pin([43.38, 12.58], 'Bab-el-Mandeb', '#ffd60a', { kind: 'chokepoint', size: 'large' }), pin([32.35, 30.6], 'Suez Canal', '#0a84ff', { kind: 'chokepoint', size: 'large' }), pin([18.47, -34.36], 'Cape of Good Hope', '#ffd60a', { kind: 'star' }), pin([4.48, 51.92], 'Rotterdam', undefined, { kind: 'port' })];
 
   /* Black Sea */
   const bsPaint = { '642': '#0a84ff', '100': '#0a84ff', '792': '#0a84ff', '804': '#ffd60a', '643': '#ff453a', '268': '#30d158' };
@@ -31,7 +31,7 @@ function sampleTopics() {
   return [
     T('Red Sea shipping', [
       S('Two sea roads, Asia to Europe', 'focus', [M({ place: 'Asia to Europe', cam: { center: [62, 18], zoom: 2.25, bearing: 0, pitch: 0, h: 880 }, routes: drawOn(seaRoutes), pins: seaPins }), N('# Two sea roads from Asia to Europe\n- **Via Suez:** the Red Sea, then the canal\n- **Around Africa:** past the Cape of Good Hope\n- The Cape road is thousands of km longer\n\n==Choke point:== Bab-el-Mandeb, between Yemen and Djibouti'), W('Suez Canal')]),
-      S('Bab-el-Mandeb', 'two', [M({ style: 'satellite', place: 'Bab-el-Mandeb', cam: { center: [43.35, 12.62], zoom: 8.1, bearing: -20, pitch: 50, h: 785 }, routes: seaRoutes, pins: [pin([43.62, 12.86], 'Yemen'), pin([43.18, 12.36], 'Djibouti')] }), W('Bab-el-Mandeb')]),
+      S('Bab-el-Mandeb', 'two', [M({ style: 'satellite', place: 'Bab-el-Mandeb', cam: { center: [43.35, 12.62], zoom: 8.1, bearing: -20, pitch: 50, h: 785 }, routes: seaRoutes, pins: [pin([43.62, 12.86], 'Yemen', undefined, { minZoom: 6 }), pin([43.18, 12.36], 'Djibouti', undefined, { minZoom: 6 })] }), W('Bab-el-Mandeb')]),
       S('The Suez Canal', 'two', [M({ style: 'satellite', place: 'Suez Canal', cam: { center: [32.42, 30.45], zoom: 8.3, bearing: 0, pitch: 45, h: 785 }, routes: seaRoutes, pins: [pin([32.3, 31.26], 'Port Said', '#0a84ff'), pin([32.27, 30.6], 'Ismailia', '#0a84ff'), pin([32.55, 29.97], 'Suez', '#0a84ff')] }), W('Suez Canal')]),
       S('The long way round', 'focus', [M({ place: 'Around Africa', cam: { center: [32, -2], zoom: 2.15, bearing: 0, pitch: 0, h: 880 }, routes: drawOn(seaRoutes, [1]), pins: seaPins }), W('Cape of Good Hope')])
     ]),

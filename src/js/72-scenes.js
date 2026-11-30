@@ -28,7 +28,7 @@ async function paneShot(v) {
   if (!v) return null;
   if (v.type === 'map' && v.map) {
     const f = await mapFrame(v.map); if (!f) return null; const m = v.map, box = v.el.getBoundingClientRect();
-    return { src: f, sw: f.width, sh: f.height, box, after: (c, [x, y, w]) => { (v.st.pins || []).forEach(p => { try { const q = m.project(p.ll), s = w / box.width; c.beginPath(); c.arc(x + q.x * s, y + q.y * s, 3, 0, 7); c.fillStyle = p.c || '#ff453a'; c.fill(); c.lineWidth = 1.2; c.strokeStyle = '#fff'; c.stroke(); } catch (e) { } });
+    return { src: f, sw: f.width, sh: f.height, box, after: (c, [x, y, w]) => { (v.st.pins || []).forEach(p => { if (p.minZoom && m.getZoom() < p.minZoom) return; try { const q = m.project(p.ll), s = w / box.width; c.beginPath(); c.arc(x + q.x * s, y + q.y * s, (p.kind && p.kind !== 'dot' ? 4 : 3) * (p.size === 'large' ? 1.4 : 1), 0, 7); c.fillStyle = p.c || '#ff453a'; c.fill(); c.lineWidth = 1.2; c.strokeStyle = '#fff'; c.stroke(); } catch (e) { } });
       /* free map text: a small dark chip so it reads at thumbnail size */
       (v.st.texts || []).forEach(t => { try { const q = m.project(t.ll), s = w / box.width, fs = Math.max(7, 15 * s); c.font = `600 ${fs}px Inter, sans-serif`; const tw = c.measureText(t.t).width, cx = x + q.x * s, cy = y + q.y * s;
         c.fillStyle = 'rgba(18,18,20,.8)'; c.fillRect(cx - tw / 2 - 3, cy - fs * .7, tw + 6, fs * 1.4); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t.t, cx, cy); c.textAlign = 'start'; } catch (e) { } }); } };

@@ -154,6 +154,36 @@ async def main():
         await pg.keyboard.press('Escape'); await pg.wait_for_timeout(150)
         check(es == ['measure', 0, False, n[0]] and await pg.evaluate(f'{mvw}.tool') is None, f'Escape clears a measurement, then leaves the tool {es}')
 
+        # pin kinds: icons, large size, minZoom hides, right-click menu edits (one undo step), old plain pins unchanged
+        await pg.evaluate('Stage.Topics.open(Stage.App.topics[0].id, 0)'); await pg.wait_for_timeout(2500)
+        await pg.evaluate(f"""(async () => {{ const m = {mvw}.map; for (let i = 0; i < 60 && (m.isMoving() || document.querySelector('#stage.animating')); i++) await new Promise(r => setTimeout(r, 250)); }})()""")
+        pk = await pg.evaluate(f"""(() => {{ const v = {mvw}; return v.st.pins.map((p, i) => {{ const e = v.markers[i].getElement(); return [p.label, p.kind || '', e.classList.contains('ico'), !!e.querySelector('svg'), e.classList.contains('big'), Math.round(e.getBoundingClientRect().width)]; }}); }})()""")
+        byl = {x[0]: x for x in pk}
+        check(byl['Rotterdam'][1:5] == ['port', True, True, False] and byl['Suez Canal'][1:5] == ['chokepoint', True, True, True] and byl['Suez Canal'][5] > byl['Rotterdam'][5], f'pins show their kind as an icon, large ones bigger {pk}')
+        await pg.screenshot(path=str(OUT / 'map_pin_kinds.png'))
+        await pg.evaluate('Stage.goScene(1)'); await pg.wait_for_timeout(1000)
+        await pg.evaluate(f"""(async () => {{ const m = {mvw}.map; for (let i = 0; i < 60 && (m.isMoving() || !m.loaded() || !{mvw}.markers.length || document.querySelector('#stage.animating')); i++) await new Promise(r => setTimeout(r, 250)); }})()""")
+        plain = await pg.evaluate(f"(() => {{ const e = {mvw}.markers[0].getElement(); return [e.className.split(' ').filter(c => !c.startsWith('maplibregl')).join(' '), !!e.querySelector('svg'), Math.round(e.getBoundingClientRect().width)]; }})()")
+        check(plain == ['pin', False, 14], f'a pin without a kind looks as before {plain}')
+        hz = []
+        for z in (3, 8):
+            await pg.evaluate(f'{mvw}.map.jumpTo({{zoom: {z}}})'); await pg.wait_for_timeout(300)
+            hz.append(await pg.evaluate(f"{mvw}.markers.map(mk => mk.getElement().classList.contains('hid'))"))
+        check(hz == [[True, True], [False, False]], f'pins with minZoom 6 hide at zoom 3 and show at zoom 8 {hz}')
+        r = await pg.evaluate(f"(() => {{ const b = {mvw}.markers[0].getElement().getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }})()")
+        await pg.mouse.click(r[0], r[1], button='right'); await pg.wait_for_timeout(250)
+        items = await pg.evaluate("[...document.querySelectorAll('.menu .mi')].map(b => b.textContent)")
+        check('City' in items and 'Large' in items and 'At every zoom' in items, f'right-click on a pin opens the pin menu {items}')
+        await pg.evaluate("[...document.querySelectorAll('.menu .mi')].find(b => b.textContent === 'City').click()"); await pg.wait_for_timeout(150)
+        await pg.mouse.click(r[0], r[1], button='right'); await pg.wait_for_timeout(250)
+        await pg.evaluate("[...document.querySelectorAll('.menu .mi')].find(b => b.textContent === 'At every zoom').click()"); await pg.wait_for_timeout(150)
+        ser = await pg.evaluate(f"(() => {{ const s = {mvw}.serialize().pins[0]; return [s.kind || '', s.minZoom || 0, Stage.App.topics[0].scenes[1].panes.find(p => p.type === 'map') ? 1 : 0, {mvw}.markers[0].getElement().classList.contains('k-city')]; }})()")
+        check(ser == ['city', 0, 1, True], f'pin menu sets the kind and clears minZoom, and it serializes {ser}')
+        await pg.evaluate(f'{mvw}.undo()'); await pg.wait_for_timeout(100)
+        u = await pg.evaluate(f"(() => {{ const p = {mvw}.st.pins[0]; return [p.kind || '', p.minZoom || 0]; }})()")
+        check(u == ['city', 6], f'undo takes back one pin menu change {u}')
+        await pg.evaluate(f'{mvw}.undo()')
+
         # layouts animate, then settle
         for k in '12345':
             await pg.keyboard.press(k); await pg.wait_for_timeout(200)

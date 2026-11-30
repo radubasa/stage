@@ -17,3 +17,4 @@ Don't re-open these unless the owner asks. One line each: date - decision - why.
 - 2026-11-29 - Map free text is DOM markers (`st.texts`), not a symbol layer - same look as pin labels, easy contentEditable editing and dragging.
 - 2026-11-29 - Route arrowheads are per-colour images made on `styleimagemissing` - crisp in any colour (no SDF blur) and re-made automatically after style changes.
 - Measure tool: "Keep" stores a normal route plus a free map text with the distance (no new route field), so the label can be edited, moved or deleted like any text. The unit (km / nmi) is remembered for the session only, not saved in scenes. (2026-11-30)
+- 2026-11-30 - Pin kinds are optional fields on the pin (`kind`, `size`, `minZoom`); no kind = the old dot, so old scenes look the same. Edited from a pin menu (right-click / long-press), no new keys. Kind icons are white strokes from `IP` in a coloured disc.

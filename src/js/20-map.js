@@ -107,6 +107,9 @@ function densify(pts) {
   return out;
 }
 
+const PIN_KINDS = ['dot', 'port', 'chokepoint', 'city', 'battle', 'star'];
+const PIN_NAMES = { dot: 'Dot', port: 'Port', chokepoint: 'Choke point', city: 'City', battle: 'Battle', star: 'Star' };
+
 VIEWS.map = class {
   constructor(host, st, opts = {}) {
     this.type = 'map'; this.host = host; this.st = Object.assign(defaultState('map'), st);
@@ -132,6 +135,7 @@ VIEWS.map = class {
     m.on('projectiontransition', () => { const f = this.fly; if (f && m.isMoving()) { m.stop(); this.flyCam(f); } });
     /* arrowheads on routes: one small image per route colour, made when a layer first asks for it (also after every style change) */
     m.on('styleimagemissing', e => { if (e.id.startsWith('ov-arr-') && !m.hasImage(e.id)) m.addImage(e.id, arrowImg(e.id.slice(7)), { pixelRatio: 2 }); });
+    m.on('zoom', () => this.pinVis());
     m.on('click', e => this.onClick(e));
     m.on('mousemove', e => this.onMove(e));
     m.on('dblclick', e => { if (this.tool === 'route' || this.tool === 'poly') { e.preventDefault(); this.finishRoute(); } });
@@ -245,16 +249,48 @@ VIEWS.map = class {
       if (m.getLayer('ov-hill')) m.removeLayer('ov-hill');
     }
   }
+  /* pins: { ll, label, c, kind?, size?, minZoom? }. No kind = the plain dot of old scenes. Kinds get a white stroke icon in a coloured disc;
+     size 'large' makes them bigger; minZoom hides the pin while the map is zoomed out further. Right-click or long-press opens the pin menu. */
   renderPins() {
     this.markers.forEach(mk => mk.remove()); this.markers = [];
     if (!this.map) return;
     (this.st.pins || []).forEach((p, i) => {
-      const e = el(`<div class="pin" style="--c:${esc(p.c || '#ff453a')}"><span class="lbl"></span></div>`);
+      const k = PIN_KINDS.includes(p.kind) && p.kind !== 'dot' ? p.kind : '';
+      const e = el(`<div class="pin${k ? ' ico k-' + k : ''}${p.size === 'large' ? ' big' : ''}" style="--c:${esc(p.c || '#ff453a')}">${k ? icon(k) : ''}<span class="lbl"></span></div>`);
       const lbl = $('.lbl', e); lbl.textContent = p.label || '';
       if (p._new) { e.classList.add('new'); delete p._new; }
       e.addEventListener('click', ev => { if (this.tool === 'pin') { ev.stopPropagation(); this.snap(); this.st.pins.splice(i, 1); this.renderPins(); this.host.changed(); } });
       e.addEventListener('dblclick', ev => { ev.stopPropagation(); this.editLabel(i, lbl); });
+      e.addEventListener('contextmenu', ev => { ev.preventDefault(); ev.stopPropagation(); this.pinMenu(i, e); });
+      e.addEventListener('mousedown', ev => { if (ev.button === 2) ev.stopPropagation(); });   // keep MapLibre from starting a right-drag rotate
+      let hold = null, at = null;
+      e.addEventListener('pointerdown', ev => { if (ev.pointerType !== 'touch') return; at = [ev.clientX, ev.clientY]; clearTimeout(hold); hold = setTimeout(() => { hold = null; this.pinMenu(i, e); }, 450); });
+      e.addEventListener('pointermove', ev => { if (hold && Math.hypot(ev.clientX - at[0], ev.clientY - at[1]) > 8) { clearTimeout(hold); hold = null; } });
+      ['pointerup', 'pointercancel'].forEach(t => e.addEventListener(t, () => { clearTimeout(hold); hold = null; }));
       this.markers.push(new maplibregl.Marker({ element: e, anchor: 'center' }).setLngLat(p.ll).addTo(this.map));
+    });
+    this.pinVis();
+  }
+  pinVis() {
+    const z = this.map?.getZoom() ?? 0;
+    this.markers.forEach((mk, i) => { const p = this.st.pins[i]; mk.getElement().classList.toggle('hid', !!(p && p.minZoom && z < p.minZoom - 1e-6)); });
+  }
+  pinMenu(i, e) {
+    const p = this.st.pins[i]; if (!p) return;
+    const kind = PIN_KINDS.includes(p.kind) ? p.kind : 'dot', mz = p.minZoom || 0, z = Math.floor(this.map.getZoom());
+    const zooms = [...new Set([4, 6, 8, z])].filter(n => n > 1 && n < 19).sort((a, b) => a - b);
+    Menu.open(e, [{ label: 'Pin' }, ...PIN_KINDS.map(k => ({ id: 'k:' + k, text: PIN_NAMES[k], icon: k, on: k === kind })), '-',
+      { id: 's:normal', text: 'Normal size', on: p.size !== 'large' }, { id: 's:large', text: 'Large', on: p.size === 'large' }, '-',
+      { label: 'Show' }, { id: 'z:0', text: 'At every zoom', on: !mz }, ...zooms.map(n => ({ id: 'z:' + n, text: `From zoom ${n}${n === z ? ' (now)' : ''}`, on: mz === n })), '-',
+      { id: 'label', text: 'Edit label', icon: 'edit' }, { id: 'del', text: 'Delete pin', icon: 'trash' }], id => {
+      if (id === 'label') return this.editLabel(i, $('.lbl', e));
+      this.snap();
+      if (id === 'del') this.st.pins.splice(i, 1);
+      else { const [a, v] = id.split(':');
+        if (a === 'k') { if (v === 'dot') delete p.kind; else p.kind = v; }
+        if (a === 's') { if (v === 'large') p.size = 'large'; else delete p.size; }
+        if (a === 'z') { if (+v) p.minZoom = +v; else delete p.minZoom; } }
+      this.renderPins(); this.host.changed();
     });
   }
   /* free text on the map, no pin: st.texts = [{ ll, t, c }]. Same glass look as pin labels with a colour edge; drag to move with the Text tool on */
