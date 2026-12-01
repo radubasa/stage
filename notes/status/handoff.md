@@ -1,23 +1,26 @@
 # Handoff - 2026-12-01
 
 ## Done this session
-- 3c243e5 Romanian review of menus, fact card, file panel, presenter
-  - Static harvest (string literals in src/js vs STR_RO) found nothing missing; a browser walk in ro found English only where text sits in `translate="no"` or on a canvas.
-  - tx() now wraps: presenter empty-notes hint and "End of the topic" (75-presenter.js), view fallback titles drawn on thumbnail cards (title() in 10/20/30/40/50/60), "Imported topic" and palette "Article" fallbacks (70-ui.js). New key 'Toggle attribution' (MapLibre control).
-  - ro test: map style/clear and board background/colour menus, fallback panel title, presenter window (labels + Romanian hint). Screen: tests/out/ro_presenter.png.
+- d1dd07d Map layers from files (prompt 8, step 1)
+  - New `src/js/24-geo.js`: `parseGeo` (GeoJSON, TopoJSON, KML incl. MultiGeometry), `GeoFiles.get(id)` cache, map methods `syncLayers`, `addLayer`, `fitLayer`, `layerPanel`.
+  - `st.layers = [{fileId, c, opacity, hidden?}]`; source `ov-L-<file id>` + fill/line/pt/lbl layers under `ov-area-glow`, re-added on every style load and in `apply()`.
+  - Toolbar button (folded-map icon `mapl`) opens a panel: show/hide, colour, fill opacity, remove, add from library or a new file. Built on new `Menu.show(anchor, node)`.
+  - A `.json` that is GeoJSON/TopoJSON is stored as a layer file, not imported as topics. `fileKind` = `geo`; `App.openFile`/drop send geo files to a map (`App.addLayer`); file panel shows "Show on a map".
+  - Romanian strings added; ro test also checks the layer panel.
+  - Test `layers()` (`ONLY=layers`, ~1 min, 12 checks) with fixtures in `tests/data/`; screens `map_layers.png`, `map_layers_panel.png`, `phone_layers.png`.
 
 ## State
-- Tests: 138 PASS, 0 failures (full run ~12 min; `ONLY=ro` ~1 min, 21 checks)
+- Tests: 151 PASS, 0 failures (full run ~14 min)
 - Uncommitted: none (this file after commit)
-- Pushed: no (main is 7 commits ahead of origin)
-- A `python -m http.server 8766` started for the browser walk may still be running (stopping it was blocked); it is harmless, close it or reboot.
+- Pushed: no (main is 9 commits ahead of origin)
 
 ## Next sub-step
-Prompt 8 in notes/prompts.md: load a GeoJSON/TopoJSON/KML file as a coloured map layer (`st.layers`). Check with a new test in tests/test_web.py and a screenshot.
+Prompt 9 in notes/prompts.md: year slider for map layers. First VERIFY the historical-basemaps (aourednik) licence (recalled as GPL-3.0) and data shape (recalled as one GeoJSON per year snapshot, e.g. `world_1880.geojson`, props NAME, SUBJECTO, PARTOF, BORDERPRECISION, not per-feature dates). So the slider likely needs both: a layer group of several year files (show the latest file <= year) and a filter for features with start/end properties (`['<=', ['get','start'], year]`). Record source + licence in README and CLAUDE.md before using any data. Save the year in `st`. Test with small fixtures in tests/data/.
 
 ## After that
-- Maybe: Romanian sample topics on first run when ui=ro (samples stay English now)
-- Small: fact card GDP in ro reads "$351 de miliarde" (more natural: "351 de miliarde de dolari"); fix quiet.py (encoding, background); lift the fact card above the attribution chip; phone dock is 93 px wider than its box
+- Layers: click/hover on layer features (name card), undo for layer edits, reorder layers
+- Maybe: Romanian sample topics on first run when ui=ro
+- Small: fact card GDP wording in ro; fix quiet.py (encoding, background); lift the fact card above the attribution chip; phone dock 93 px wider than its box
 - Maybe: MapLibre stack-overflow flake; arrows/dash toggle on an existing route
 
 ## Open questions for the owner
