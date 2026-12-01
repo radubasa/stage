@@ -130,6 +130,6 @@ VIEWS.wiki = class {
   key(e) { if (e.key === ' ' && !e.shiftKey) { this.el.scrollBy({ top: this.el.clientHeight * .8, behavior: 'smooth' }); return true; } return false; }
   apply(st) { const t = this.st.title, l = this.st.lang; this.st = Object.assign(defaultState('wiki'), st); this.art.style.setProperty('--z', this.st.z || 1); if (st.title !== t || st.lang !== l) { this.back = []; this.load(st.title, { scroll: st.scroll || 0, push: false }); } else { this.el.scrollTo({ top: st.scroll || 0, behavior: 'smooth' }); } this.syncToolbar(); }
   serialize() { return { ...clone(this.st), scroll: Math.round(this.el.scrollTop) }; }
-  title() { return this.st.title || 'Wikipedia'; }
+  title() { return this.st.title || tx('Wikipedia'); }
   destroy() { this.token = null; }
 };

@@ -620,7 +620,7 @@ VIEWS.map = class {
     if (this.map) { const c = this.map.getCenter(); s.cam = { center: [+c.lng.toFixed(4), +c.lat.toFixed(4)], zoom: +this.map.getZoom().toFixed(2), bearing: +this.map.getBearing().toFixed(1), pitch: +this.map.getPitch().toFixed(1), h: Math.round(this.size()) }; }
     return s;
   }
-  title() { return this.st.place || (this.st.proj === 'globe' ? 'Globe' : 'Map'); }
+  title() { return this.st.place || tx(this.st.proj === 'globe' ? 'Globe' : 'Map'); }
   destroy() { this.closeFact(); this.drawRun = null; cancelAnimationFrame(this.drawRaf); this.toggleOrbit(false); this.ro?.disconnect(); removeEventListener('stage-settled', this.onSettled); this.markers.forEach(m => m.remove()); this.texts.forEach(m => m.remove()); this.mchip?.remove(); try { this.map?.remove(); } catch (e) { } }
 };
 

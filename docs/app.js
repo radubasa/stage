@@ -417,7 +417,7 @@ const STR_RO = {
   'Target': 'Țintă', 'Over the target time': 'Peste durata țintă', 'Elapsed time · {0} min left of {1}': 'Timp scurs · mai sunt {0} min din {1}', 'Elapsed time': 'Timp scurs',
   'Pause the timer': 'Oprește cronometrul', 'Start the timer': 'Pornește cronometrul', 'Reset the timer': 'Resetează cronometrul', 'Waiting for Stage': 'Se așteaptă Stage',
   'Open Stage in another window': 'Deschide Stage în altă fereastră', 'This window follows the stage: it shows the scene, your notes and what comes next.': 'Această fereastră urmărește Stage: arată scena, notițele tale și ce urmează.',
-  'Not on a scene': 'Nu e pe o scenă', 'No notes for this scene. Press E to write them here, or ⇧N on the stage.': 'Nicio notiță pentru această scenă. Apasă E ca să le scrii aici sau ⇧N în Stage.',
+  'Toggle attribution': 'Arată sau ascunde sursele', 'Not on a scene': 'Nu e pe o scenă', 'No notes for this scene. Press E to write them here, or ⇧N on the stage.': 'Nicio notiță pentru această scenă. Apasă E ca să le scrii aici sau ⇧N în Stage.',
   'Open a topic in the Library (B) on the stage.': 'Deschide un subiect din Bibliotecă (B) în Stage.', 'End of the topic': 'Sfârșitul subiectului',
   'Connection to the stage': 'Legătura cu Stage', 'Target duration of this topic': 'Durata țintă a subiectului', 'Target duration': 'Durata țintă',
   'Target in minutes (0 = none). Enter to keep, Esc to cancel': 'Ținta în minute (0 = fără). Enter păstrează, Esc anulează', 'Target in minutes': 'Ținta în minute',
@@ -636,7 +636,7 @@ VIEWS.empty = class {
     host.body.append(e);
   }
   serialize() { return { type: 'empty' }; }
-  title() { return 'Choose…'; }
+  title() { return tx('Choose…'); }
 };
 
 function liveNow() {
@@ -1267,7 +1267,7 @@ VIEWS.map = class {
     if (this.map) { const c = this.map.getCenter(); s.cam = { center: [+c.lng.toFixed(4), +c.lat.toFixed(4)], zoom: +this.map.getZoom().toFixed(2), bearing: +this.map.getBearing().toFixed(1), pitch: +this.map.getPitch().toFixed(1), h: Math.round(this.size()) }; }
     return s;
   }
-  title() { return this.st.place || (this.st.proj === 'globe' ? 'Globe' : 'Map'); }
+  title() { return this.st.place || tx(this.st.proj === 'globe' ? 'Globe' : 'Map'); }
   destroy() { this.closeFact(); this.drawRun = null; cancelAnimationFrame(this.drawRaf); this.toggleOrbit(false); this.ro?.disconnect(); removeEventListener('stage-settled', this.onSettled); this.markers.forEach(m => m.remove()); this.texts.forEach(m => m.remove()); this.mchip?.remove(); try { this.map?.remove(); } catch (e) { } }
 };
 
@@ -1489,7 +1489,7 @@ VIEWS.wiki = class {
   key(e) { if (e.key === ' ' && !e.shiftKey) { this.el.scrollBy({ top: this.el.clientHeight * .8, behavior: 'smooth' }); return true; } return false; }
   apply(st) { const t = this.st.title, l = this.st.lang; this.st = Object.assign(defaultState('wiki'), st); this.art.style.setProperty('--z', this.st.z || 1); if (st.title !== t || st.lang !== l) { this.back = []; this.load(st.title, { scroll: st.scroll || 0, push: false }); } else { this.el.scrollTo({ top: st.scroll || 0, behavior: 'smooth' }); } this.syncToolbar(); }
   serialize() { return { ...clone(this.st), scroll: Math.round(this.el.scrollTop) }; }
-  title() { return this.st.title || 'Wikipedia'; }
+  title() { return this.st.title || tx('Wikipedia'); }
   destroy() { this.token = null; }
 };
 
@@ -1917,7 +1917,7 @@ VIEWS.board = class {
   }
   apply(st) { this.commitText(); this.st = this.norm(st); this.undoS = []; this.sel = -1; this.tool = this.st.bg === 'pitch' ? 'select' : 'pen'; this.syncToolbar(); this.paintBg(); this.draw(); }
   serialize() { this.commitText(); const s = clone(this.st); s.strokes.forEach(it => { delete it._w; delete it._h; delete it._hide; }); if (s.teams) ['a', 'b'].forEach(k => s.teams[k] = s.teams[k].map(([x, y, n]) => [+x.toFixed(1), +y.toFixed(1), n])); return s; }
-  title() { return this.st.bg === 'pitch' ? 'Football pitch' : this.st.bg === 'world' ? 'World sketch' : this.st.bg === 'timeline' ? 'Timeline' : 'Whiteboard'; }
+  title() { return tx(this.st.bg === 'pitch' ? 'Football pitch' : this.st.bg === 'world' ? 'World sketch' : this.st.bg === 'timeline' ? 'Timeline' : 'Whiteboard'); }
   destroy() { this.ro.disconnect(); removeEventListener('stage-settled', this.onSettled); }
 };
 
@@ -1996,7 +1996,7 @@ VIEWS.file = class {
   }
   apply(st) { const id = this.st.id; this.st = Object.assign(defaultState('file'), st); if (st.id !== id || !this.doc) this.load(); else this.renderPage(); }
   serialize() { return clone(this.st); }
-  title() { return this.rec?.name || 'File'; }
+  title() { return this.rec?.name || tx('File'); }
   destroy() { this.tok = null; this.ro.disconnect(); if (this.url) URL.revokeObjectURL(this.url); }
 };
 function pickFiles(cb) { const i = $('#fileIn'); i.value = ''; i.onchange = async () => { const recs = await addFiles([...i.files]); cb?.(recs); }; i.click(); }
@@ -2051,7 +2051,7 @@ VIEWS.note = class {
   }
   apply(st) { if (this.editing) this.done(); this.st = Object.assign(defaultState('note'), st); this.render(); }
   serialize() { return { type: 'note', text: this.editing ? this.ta.value : this.st.text }; }
-  title() { const m = String(this.st.text || '').match(/^#\s+(.+)$/m); return m ? m[1].replace(/[*=]/g, '').slice(0, 48) : 'Note'; }
+  title() { const m = String(this.st.text || '').match(/^#\s+(.+)$/m); return m ? m[1].replace(/[*=]/g, '').slice(0, 48) : tx('Note'); }
   destroy() { this.ro.disconnect(); removeEventListener('stage-settled', this.onSettled); if (this.editing) Idle.hold(false); }
 };
 
@@ -2090,7 +2090,7 @@ VIEWS.web = class {
   }
   apply(st) { if (st.url !== this.st.url) this.go(st.url, true); }
   serialize() { return clone(this.st); }
-  title() { try { return new URL(this.st.url).hostname.replace(/^www\./, ''); } catch (e) { return 'Web page'; } }
+  title() { try { return new URL(this.st.url).hostname.replace(/^www\./, ''); } catch (e) { return tx('Web page'); } }
 };
 
 /* 65-search.js */
@@ -2223,7 +2223,7 @@ function stepScene(d) {
 function importLibrary(obj) {
   let list = Array.isArray(obj) ? obj : obj?.topics ? obj.topics : obj?.scenes ? [obj] : null;
   if (!list?.length) return toast('No topics found in that file');
-  list = list.filter(t => t && Array.isArray(t.scenes)).map(t => ({ id: 't' + uid(), name: String(t.name || 'Imported topic'), scenes: t.scenes.filter(s => s && typeof s === 'object').map(s => { const o = { ...s, id: 's' + uid() }; if (typeof o.notes !== 'string' || !o.notes) delete o.notes; return o; }) }));
+  list = list.filter(t => t && Array.isArray(t.scenes)).map(t => ({ id: 't' + uid(), name: String(t.name || tx('Imported topic')), scenes: t.scenes.filter(s => s && typeof s === 'object').map(s => { const o = { ...s, id: 's' + uid() }; if (typeof o.notes !== 'string' || !o.notes) delete o.notes; return o; }) }));
   App.topics.unshift(...list); Topics.save(); Library.render(); toast(txn(list.length, 'Imported 1 topic', 'Imported {0} topics'));
 }
 function exportLibrary() {
@@ -2355,7 +2355,7 @@ const Palette = {
   async wiki(q) {
     try {
       const r = await getJSON(`https://${App.lang}.wikipedia.org/w/api.php?action=opensearch&format=json&origin=*&limit=4&search=${encodeURIComponent(q)}`, 6000);
-      return r[1].map((t, i) => ({ g: 'Wikipedia', icon: 'wiki', c: '#636366', t, d: r[2][i] || 'Article', run: () => App.openWiki(t) }));
+      return r[1].map((t, i) => ({ g: 'Wikipedia', icon: 'wiki', c: '#636366', t, d: r[2][i] || tx('Article'), run: () => App.openWiki(t) }));
     } catch (e) { return []; }
   },
   set(items, note) { this.items = items; this.sel = 0; this.note = note; this.paint(); },
@@ -3030,9 +3030,9 @@ const PresenterWin = {
     $('#pvTopic').textContent = s.topic || tx('Free stage');
     $('#pvCount').textContent = s.idx >= 0 ? tx('Scene {0} of {1}', s.idx + 1, s.count) : s.topic ? txn(s.count, '1 scene', '{0} scenes') : '';
     name.textContent = s.name || tx(s.topic ? 'Not on a scene' : 'No topic open');
-    notes.textContent = s.notes || (s.idx >= 0 ? 'No notes for this scene. Press E to write them here, or ⇧N on the stage.' : 'Open a topic in the Library (B) on the stage.');
+    notes.textContent = s.notes || tx(s.idx >= 0 ? 'No notes for this scene. Press E to write them here, or ⇧N on the stage.' : 'Open a topic in the Library (B) on the stage.');
     notes.classList.toggle('is-blank', !s.notes);
-    $('#pvNextName').textContent = s.next || (s.idx >= 0 ? 'End of the topic' : '—');
+    $('#pvNextName').textContent = s.next || (s.idx >= 0 ? tx('End of the topic') : '—');
     $('#pvPrev').disabled = !s.prev; $('#pvNext').disabled = !s.next;
     if ((s.idx !== prevIdx || s.name !== prevName) && !reduceMotion()) {
       const m = $('.pv-main'); m.classList.remove('swap'); void m.offsetWidth; m.classList.add('swap');

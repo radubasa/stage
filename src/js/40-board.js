@@ -421,6 +421,6 @@ VIEWS.board = class {
   }
   apply(st) { this.commitText(); this.st = this.norm(st); this.undoS = []; this.sel = -1; this.tool = this.st.bg === 'pitch' ? 'select' : 'pen'; this.syncToolbar(); this.paintBg(); this.draw(); }
   serialize() { this.commitText(); const s = clone(this.st); s.strokes.forEach(it => { delete it._w; delete it._h; delete it._hide; }); if (s.teams) ['a', 'b'].forEach(k => s.teams[k] = s.teams[k].map(([x, y, n]) => [+x.toFixed(1), +y.toFixed(1), n])); return s; }
-  title() { return this.st.bg === 'pitch' ? 'Football pitch' : this.st.bg === 'world' ? 'World sketch' : this.st.bg === 'timeline' ? 'Timeline' : 'Whiteboard'; }
+  title() { return tx(this.st.bg === 'pitch' ? 'Football pitch' : this.st.bg === 'world' ? 'World sketch' : this.st.bg === 'timeline' ? 'Timeline' : 'Whiteboard'); }
   destroy() { this.ro.disconnect(); removeEventListener('stage-settled', this.onSettled); }
 };

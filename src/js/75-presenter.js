@@ -216,9 +216,9 @@ const PresenterWin = {
     $('#pvTopic').textContent = s.topic || tx('Free stage');
     $('#pvCount').textContent = s.idx >= 0 ? tx('Scene {0} of {1}', s.idx + 1, s.count) : s.topic ? txn(s.count, '1 scene', '{0} scenes') : '';
     name.textContent = s.name || tx(s.topic ? 'Not on a scene' : 'No topic open');
-    notes.textContent = s.notes || (s.idx >= 0 ? 'No notes for this scene. Press E to write them here, or ⇧N on the stage.' : 'Open a topic in the Library (B) on the stage.');
+    notes.textContent = s.notes || tx(s.idx >= 0 ? 'No notes for this scene. Press E to write them here, or ⇧N on the stage.' : 'Open a topic in the Library (B) on the stage.');
     notes.classList.toggle('is-blank', !s.notes);
-    $('#pvNextName').textContent = s.next || (s.idx >= 0 ? 'End of the topic' : '—');
+    $('#pvNextName').textContent = s.next || (s.idx >= 0 ? tx('End of the topic') : '—');
     $('#pvPrev').disabled = !s.prev; $('#pvNext').disabled = !s.next;
     if ((s.idx !== prevIdx || s.name !== prevName) && !reduceMotion()) {
       const m = $('.pv-main'); m.classList.remove('swap'); void m.offsetWidth; m.classList.add('swap');

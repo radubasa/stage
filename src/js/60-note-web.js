@@ -47,7 +47,7 @@ VIEWS.note = class {
   }
   apply(st) { if (this.editing) this.done(); this.st = Object.assign(defaultState('note'), st); this.render(); }
   serialize() { return { type: 'note', text: this.editing ? this.ta.value : this.st.text }; }
-  title() { const m = String(this.st.text || '').match(/^#\s+(.+)$/m); return m ? m[1].replace(/[*=]/g, '').slice(0, 48) : 'Note'; }
+  title() { const m = String(this.st.text || '').match(/^#\s+(.+)$/m); return m ? m[1].replace(/[*=]/g, '').slice(0, 48) : tx('Note'); }
   destroy() { this.ro.disconnect(); removeEventListener('stage-settled', this.onSettled); if (this.editing) Idle.hold(false); }
 };
 
@@ -86,5 +86,5 @@ VIEWS.web = class {
   }
   apply(st) { if (st.url !== this.st.url) this.go(st.url, true); }
   serialize() { return clone(this.st); }
-  title() { try { return new URL(this.st.url).hostname.replace(/^www\./, ''); } catch (e) { return 'Web page'; } }
+  title() { try { return new URL(this.st.url).hostname.replace(/^www\./, ''); } catch (e) { return tx('Web page'); } }
 };

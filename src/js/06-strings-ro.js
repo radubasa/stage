@@ -170,7 +170,7 @@ const STR_RO = {
   'Target': 'Țintă', 'Over the target time': 'Peste durata țintă', 'Elapsed time · {0} min left of {1}': 'Timp scurs · mai sunt {0} min din {1}', 'Elapsed time': 'Timp scurs',
   'Pause the timer': 'Oprește cronometrul', 'Start the timer': 'Pornește cronometrul', 'Reset the timer': 'Resetează cronometrul', 'Waiting for Stage': 'Se așteaptă Stage',
   'Open Stage in another window': 'Deschide Stage în altă fereastră', 'This window follows the stage: it shows the scene, your notes and what comes next.': 'Această fereastră urmărește Stage: arată scena, notițele tale și ce urmează.',
-  'Not on a scene': 'Nu e pe o scenă', 'No notes for this scene. Press E to write them here, or ⇧N on the stage.': 'Nicio notiță pentru această scenă. Apasă E ca să le scrii aici sau ⇧N în Stage.',
+  'Toggle attribution': 'Arată sau ascunde sursele', 'Not on a scene': 'Nu e pe o scenă', 'No notes for this scene. Press E to write them here, or ⇧N on the stage.': 'Nicio notiță pentru această scenă. Apasă E ca să le scrii aici sau ⇧N în Stage.',
   'Open a topic in the Library (B) on the stage.': 'Deschide un subiect din Bibliotecă (B) în Stage.', 'End of the topic': 'Sfârșitul subiectului',
   'Connection to the stage': 'Legătura cu Stage', 'Target duration of this topic': 'Durata țintă a subiectului', 'Target duration': 'Durata țintă',
   'Target in minutes (0 = none). Enter to keep, Esc to cancel': 'Ținta în minute (0 = fără). Enter păstrează, Esc anulează', 'Target in minutes': 'Ținta în minute',

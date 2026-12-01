@@ -34,7 +34,7 @@ function stepScene(d) {
 function importLibrary(obj) {
   let list = Array.isArray(obj) ? obj : obj?.topics ? obj.topics : obj?.scenes ? [obj] : null;
   if (!list?.length) return toast('No topics found in that file');
-  list = list.filter(t => t && Array.isArray(t.scenes)).map(t => ({ id: 't' + uid(), name: String(t.name || 'Imported topic'), scenes: t.scenes.filter(s => s && typeof s === 'object').map(s => { const o = { ...s, id: 's' + uid() }; if (typeof o.notes !== 'string' || !o.notes) delete o.notes; return o; }) }));
+  list = list.filter(t => t && Array.isArray(t.scenes)).map(t => ({ id: 't' + uid(), name: String(t.name || tx('Imported topic')), scenes: t.scenes.filter(s => s && typeof s === 'object').map(s => { const o = { ...s, id: 's' + uid() }; if (typeof o.notes !== 'string' || !o.notes) delete o.notes; return o; }) }));
   App.topics.unshift(...list); Topics.save(); Library.render(); toast(txn(list.length, 'Imported 1 topic', 'Imported {0} topics'));
 }
 function exportLibrary() {
@@ -166,7 +166,7 @@ const Palette = {
   async wiki(q) {
     try {
       const r = await getJSON(`https://${App.lang}.wikipedia.org/w/api.php?action=opensearch&format=json&origin=*&limit=4&search=${encodeURIComponent(q)}`, 6000);
-      return r[1].map((t, i) => ({ g: 'Wikipedia', icon: 'wiki', c: '#636366', t, d: r[2][i] || 'Article', run: () => App.openWiki(t) }));
+      return r[1].map((t, i) => ({ g: 'Wikipedia', icon: 'wiki', c: '#636366', t, d: r[2][i] || tx('Article'), run: () => App.openWiki(t) }));
     } catch (e) { return []; }
   },
   set(items, note) { this.items = items; this.sel = 0; this.note = note; this.paint(); },

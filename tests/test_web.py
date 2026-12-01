@@ -66,15 +66,38 @@ async def romanian(b):
     check(not left, f'ro: map, board and wiki toolbars have no English left {left[:8]}')
     art = await pg.evaluate("document.querySelector('.wk-body')?.textContent || ''")
     check('Capital' in art or len(art) > 20, 'ro: the Wikipedia article text is left as it is')
+    # menus: map style and clear, board background and shapes; panel titles drawn on thumbnails
+    menus = []
+    for pi, a in ((0, 'style'), (0, 'clear'), (1, 'bg'), (1, 'color')):
+        await pg.evaluate(f"Stage.App.panes[{pi}].el.querySelector('[data-a={a}]').click()"); await pg.wait_for_timeout(300)
+        menus.append(await pg.evaluate("document.querySelectorAll('.menu .mi').length"))
+        left = await pg.evaluate(LEFT, '.menu')
+        check(not left, f'ro: {a} menu has no English left {left[:8]}')
+        await pg.evaluate("document.querySelectorAll('.menu').forEach(m => m.remove())"); await pg.wait_for_timeout(150)
+    check(min(menus) > 0, f'ro: the menus opened {menus}')
+    check(await pg.evaluate("Stage.App.panes[1].view.title()") == 'Tablă', 'ro: fallback panel titles (thumbnail cards) are Romanian')
     await pg.keyboard.press('/'); await pg.keyboard.type('Ist'); await pg.wait_for_timeout(1500)
     left = await pg.evaluate(LEFT, '#palette')
     check(not left, f'ro: search palette has no English left {left[:8]}')
     await pg.screenshot(path=str(OUT / 'ro_stage.png')); await pg.keyboard.press('Escape')
+    # presenter window: its own labels and the empty-notes hint are Romanian, the scene name is not touched
+    await pg.evaluate('Stage.Topics.open(Stage.App.topics[0].id)'); await pg.wait_for_timeout(1500); await pg.mouse.move(800, 300)
+    async with ctx.expect_page() as pop:
+        await pg.keyboard.press('Shift+P')
+    pv = await pop.value; pv.on('pageerror', lambda e: errs.append(f'PRESENTER {e}'))
+    await pv.wait_for_load_state(); await pv.wait_for_timeout(1500)
+    left = await pv.evaluate(LEFT, 'body')
+    check(not left, f'ro: presenter window has no English left {left[:8]}')
+    pvs = await pv.evaluate("['#pvCount', '#pvName', '#pvNotes'].map(s => document.querySelector(s).textContent)")
+    sc0 = await pg.evaluate('Stage.App.topics[0].scenes[0]')
+    check(pvs[0].startswith('Scena 1 din') and pvs[1] == sc0['name'] and (sc0.get('notes') or pvs[2].startswith('Nicio notiță')), f'ro: presenter shows Romanian labels {pvs}')
+    await pv.screenshot(path=str(OUT / 'ro_presenter.png')); await pv.close()
     # switching back to English from the Library restarts in English and keeps the stage
     await pg.evaluate('Stage.Library.toggle(true)'); await pg.wait_for_timeout(600)
+    lay = await pg.evaluate('Stage.App.layout')
     await pg.select_option('#lib select[data-a=ui]', 'en'); await pg.wait_for_timeout(3500)
     back = await pg.evaluate("[document.documentElement.lang, document.querySelector('#dock [data-act=library]').title, Stage.App.layout]")
-    check(back == ['en', 'Library (B)', 'three'], f'ro: switching to English restarts in English with the same layout {back}')
+    check(back == ['en', 'Library (B)', lay], f'ro: switching to English restarts in English with the same layout {back}')
     # phone
     ph = await b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True); await ph.route('**/*', route); ph.set_default_timeout(120000)
     await ph.add_init_script("localStorage.setItem('stage.ui', JSON.stringify('ro'))")

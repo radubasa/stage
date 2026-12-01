@@ -72,7 +72,7 @@ VIEWS.file = class {
   }
   apply(st) { const id = this.st.id; this.st = Object.assign(defaultState('file'), st); if (st.id !== id || !this.doc) this.load(); else this.renderPage(); }
   serialize() { return clone(this.st); }
-  title() { return this.rec?.name || 'File'; }
+  title() { return this.rec?.name || tx('File'); }
   destroy() { this.tok = null; this.ro.disconnect(); if (this.url) URL.revokeObjectURL(this.url); }
 };
 function pickFiles(cb) { const i = $('#fileIn'); i.value = ''; i.onchange = async () => { const recs = await addFiles([...i.files]); cb?.(recs); }; i.click(); }

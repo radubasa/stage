@@ -208,7 +208,7 @@ VIEWS.empty = class {
     host.body.append(e);
   }
   serialize() { return { type: 'empty' }; }
-  title() { return 'Choose…'; }
+  title() { return tx('Choose…'); }
 };
 
 function liveNow() {
