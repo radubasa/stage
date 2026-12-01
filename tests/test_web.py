@@ -298,9 +298,14 @@ async def flight(b):
     r = await pg.evaluate("""[Stage.App.topics[0].scenes[1].fly, JSON.parse(localStorage.getItem('stage.topics'))[0].scenes[1].fly, document.querySelector('#lib .scard[data-s="1"] [data-a=fly]').classList.contains('on'), document.querySelector('#lib .scard[data-s="1"] [data-a=fly]').title]""")
     check(r == ['cut', 'cut', True, 'Flight: cut'], f'flight: choosing Cut saves it and marks the button {r}')
     await pg.hover('#lib .scard[data-s="1"]'); await pg.screenshot(path=str(OUT / 'lib_flight.png'))
+    # a small badge on the thumbnail shows the style without hovering
+    bd = await pg.evaluate("""[...document.querySelectorAll('#lib .scard')].map(c => { const b = c.querySelector('.th .fb'); return b ? [b.dataset.fly, b.title, getComputedStyle(b).opacity] : null; })""")
+    check(bd == [['slow', 'Flight: slow', '1'], ['cut', 'Flight: cut', '1'], ['cut', 'Flight: cut', '1']], f'flight: slow and cut scenes show a badge on their card {bd}')
+    await pg.mouse.move(5, 5); await pg.wait_for_timeout(300); await pg.screenshot(path=str(OUT / 'lib_flight_badges.png'))
     await pg.hover('#lib .scard[data-s="0"]'); await pg.click('#lib .scard[data-s="0"] [data-a=fly]'); await pg.wait_for_timeout(300)
     await pg.click('.menu .mi:has-text("Normal flight")'); await pg.wait_for_timeout(300)
     check(await pg.evaluate("'fly' in Stage.App.topics[0].scenes[0]") is False, 'flight: Normal removes the setting')
+    check(await pg.evaluate("!document.querySelector('#lib .scard[data-s=\"0\"] .th .fb') && !!document.querySelector('#lib .scard[data-s=\"1\"] .th .fb')"), 'flight: a normal scene has no badge')
     # updating a scene keeps its flight style
     await pg.evaluate("Stage.goScene(2, false)"); await pg.wait_for_timeout(300); await pg.click('#lib [data-a=update]'); await pg.wait_for_timeout(300)
     check(await pg.evaluate("Stage.App.topics[0].scenes[2].fly") == 'cut', 'flight: updating a scene keeps its flight style')

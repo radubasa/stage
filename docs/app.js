@@ -73,7 +73,7 @@ const IP = {
   edit: 'M4 20l1.2-4.6L15.8 4.8a2.1 2.1 0 0 1 3 3L8.2 18.4 4 20z',
   tsmall: 'M4 18l4-10.5L12 18M5.5 14.5h5M15 18l3-7.5 3 7.5M16 15.8h4',
   check: 'M5 12.5l4.5 4.5L19 7', swap: 'M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4',
-  play: 'M7 4.5v15l12-7.5z', fly: 'M3.5 18.5c3.5-7 9-10.5 16-11M15.5 4.5l4 3-3 4', photo: 'M3.5 5.5h17v13h-17zM3.5 15.5l5-5 4 4 2.5-2.5 5.5 5.5M15.5 9a1.5 1.5 0 1 0 0-.01',
+  play: 'M7 4.5v15l12-7.5z', fly: 'M3.5 18.5c3.5-7 9-10.5 16-11M15.5 4.5l4 3-3 4', cut: 'M4 12h11M11 7l5 5-5 5M19.5 5v14', photo: 'M3.5 5.5h17v13h-17zM3.5 15.5l5-5 4 4 2.5-2.5 5.5 5.5M15.5 9a1.5 1.5 0 1 0 0-.01',
   link: 'M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2',
   minus: 'M5 12h14', pause: 'M8.5 5v14M15.5 5v14', reset: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4.3h4.3',
   notes: 'M4.5 5h15v10.5H10l-5.5 4zM8.5 9h7M8.5 12h4.5',
@@ -2740,7 +2740,7 @@ const Library = {
         ${t.scenes.length ? `<div class="sgrid" role="list" aria-label="Scenes">${t.scenes.map((s, i) => {
           const on = i === App.sceneIdx, kinds = (s.panes || []).slice(0, LAYOUTS[s.layout]?.n || 1).map(p => TYPE_META[p.type === 'board' && p.bg === 'pitch' ? 'pitch' : p.type]?.name).filter(Boolean).map(n => tx(n)).join(', ');
           return `<div class="scard${on ? ' on' : ''}" role="listitem" data-s="${i}">
-            <button class="th" data-a="go" data-fk="th${esc(s.id)}" data-th="${esc(s.id)}"${Thumbs.style(s.id)} title="${esc(`${tx(LAYOUTS[s.layout]?.name || '')} · ${kinds}`)}" aria-label="${esc(tx(on ? 'Scene {0}: {1}, current. Alt and arrow keys move it' : 'Scene {0}: {1}. Alt and arrow keys move it', i + 1, s.name))}">${sceneGlyph(s)}<span class="n">${i + 1}</span></button>
+            <button class="th" data-a="go" data-fk="th${esc(s.id)}" data-th="${esc(s.id)}"${Thumbs.style(s.id)} title="${esc(`${tx(LAYOUTS[s.layout]?.name || '')} · ${kinds}`)}" aria-label="${esc(tx(on ? 'Scene {0}: {1}, current. Alt and arrow keys move it' : 'Scene {0}: {1}. Alt and arrow keys move it', i + 1, s.name))}">${sceneGlyph(s)}<span class="n">${i + 1}</span>${FLY_NAMES[s.fly] && s.fly !== 'normal' ? `<i class="fb" data-fly="${s.fly}" title="${esc(tx(FLY_NAMES[s.fly]))}">${icon(s.fly === 'cut' ? 'cut' : 'fly')}</i>` : ''}</button>
             <div class="sc-f">${this.editing === s.id ? `<input value="${esc(s.name)}" data-edit="scene" aria-label="Scene name">` : `<b translate="no">${esc(s.name)}</b>`}</div>
             <div class="acts">${act('ren', 'edit', 'Rename')}${act('fly', 'fly', FLY_NAMES[s.fly] || FLY_NAMES.normal, s.fly && s.fly !== 'normal' ? 'on' : '')}${act('dup', 'dup', 'Duplicate scene')}${del('s' + s.id)}</div></div>`;
         }).join('')}</div><p class="lib-note">${matchMedia('(pointer: coarse)').matches ? 'Tap a scene to show it and its buttons. Touch and hold, then drag, to reorder.' : 'Drag scenes to reorder them, or use Alt and the arrow keys.'}</p>` : '<p class="lib-note">Arrange the stage, then save it as a scene.</p>'}
