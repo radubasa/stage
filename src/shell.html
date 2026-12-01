@@ -72,6 +72,7 @@ body.idle,body.idle *{cursor:none!important}
 /* dock */
 #dock{position:fixed;left:50%;bottom:max(14px,calc(env(safe-area-inset-bottom) + 4px));transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:5px;border-radius:21px;z-index:40;max-width:calc(100vw - 20px);overflow-x:auto;scrollbar-width:none}
 #dock::-webkit-scrollbar{display:none}
+#lays{display:flex;gap:2px}
 body.idle #dock{opacity:0;transform:translate(-50%,18px)}
 .scene-btn{height:40px;padding:0 12px;border-radius:12px;display:flex;flex-direction:column;justify-content:center;text-align:left;line-height:1.15;width:210px;flex:none}
 .scene-btn:hover{background:var(--hover)}
@@ -468,7 +469,7 @@ body.pv{overflow:auto}
   <button class="ib dk-x" data-act="notes" title="Speaker notes for this scene (⇧N)" aria-label="Speaker notes"></button>
   <button class="ib opt" data-act="presenter" title="Presenter view in a second window (⇧P)" aria-label="Presenter view"></button>
   <span class="sep opt"></span>
-  <span id="lays" class="opt" style="display:flex;gap:2px"></span>
+  <span id="lays" class="opt"></span>
   <button class="ib narrow-only" data-act="layouts" title="Layout" aria-label="Layout"></button>
   <span class="sep"></span>
   <button class="ib blue dk-x" data-act="pen" title="Draw over anything (D)" aria-label="Draw"></button>

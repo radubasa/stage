@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Stage</title>
 
-<link rel="stylesheet" href="vendor/maplibre-gl.css?v=5ecc9ae2ae">
+<link rel="stylesheet" href="vendor/maplibre-gl.css?v=1cb21ae926">
 <style>
 @font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(vendor/inter.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(vendor/inter-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
@@ -72,6 +72,7 @@ body.idle,body.idle *{cursor:none!important}
 /* dock */
 #dock{position:fixed;left:50%;bottom:max(14px,calc(env(safe-area-inset-bottom) + 4px));transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:5px;border-radius:21px;z-index:40;max-width:calc(100vw - 20px);overflow-x:auto;scrollbar-width:none}
 #dock::-webkit-scrollbar{display:none}
+#lays{display:flex;gap:2px}
 body.idle #dock{opacity:0;transform:translate(-50%,18px)}
 .scene-btn{height:40px;padding:0 12px;border-radius:12px;display:flex;flex-direction:column;justify-content:center;text-align:left;line-height:1.15;width:210px;flex:none}
 .scene-btn:hover{background:var(--hover)}
@@ -468,7 +469,7 @@ body.pv{overflow:auto}
   <button class="ib dk-x" data-act="notes" title="Speaker notes for this scene (⇧N)" aria-label="Speaker notes"></button>
   <button class="ib opt" data-act="presenter" title="Presenter view in a second window (⇧P)" aria-label="Presenter view"></button>
   <span class="sep opt"></span>
-  <span id="lays" class="opt" style="display:flex;gap:2px"></span>
+  <span id="lays" class="opt"></span>
   <button class="ib narrow-only" data-act="layouts" title="Layout" aria-label="Layout"></button>
   <span class="sep"></span>
   <button class="ib blue dk-x" data-act="pen" title="Draw over anything (D)" aria-label="Draw"></button>
@@ -539,9 +540,9 @@ body.pv{overflow:auto}
 <input type="file" id="fileIn" multiple accept=".pdf,image/*,video/*,audio/*,.json,.geojson,.topojson,.kml">
 <input type="file" id="importIn" accept=".json,application/json">
 
-<script src="vendor/maplibre-gl.js?v=5ecc9ae2ae"></script>
-<script src="vendor/topojson-client.min.js?v=5ecc9ae2ae"></script>
-<script src="data/world.js?v=5ecc9ae2ae"></script>
-<script src="app.js?v=5ecc9ae2ae"></script>
+<script src="vendor/maplibre-gl.js?v=1cb21ae926"></script>
+<script src="vendor/topojson-client.min.js?v=1cb21ae926"></script>
+<script src="data/world.js?v=1cb21ae926"></script>
+<script src="app.js?v=1cb21ae926"></script>
 </body>
 </html>
