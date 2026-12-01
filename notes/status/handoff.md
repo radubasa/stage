@@ -1,24 +1,17 @@
 # Handoff - 2026-12-01
 
 ## Done this session
-- 30b0bb3 Handout export (prompt 12, roadmap 11)
-  - `72-scenes.js`: `Handout.build(t)` fills `#handout` (one `.ho-p` per scene: header topic + "Scene i of n", thumbnail from `Thumbs.url` or a light `sceneGlyph` placeholder, name, notes as text); `Handout.print()` adds `body.printing`, calls `window.print()`, clears on `afterprint`; toast for empty topic and for scenes without a picture.
-  - Library scenes header: printer button (`print` icon in `IP`) next to the overview button (`.h-acts`); palette action "Export handout".
-  - Shell: `@media print` block (only `#handout` prints, page break per scene, `@page` margin 14mm).
-  - Romanian strings, README, CLAUDE.md, decisions.md; `Handout` on `window.Stage`.
-  - Test `handout()` (`ONLY=handout`, ~30 s, 11 checks incl. a 3-page `page.pdf`), outputs `handout_print.png`, `handout.pdf`.
+- 76fd23d Test output encoding: `tests/test_web.py` and `tools/session/quiet.py` reconfigure stdout/stderr to UTF-8 (errors='replace'); quiet.py also passes `PYTHONIOENCODING=utf-8 PYTHONUTF8=1` to the child. No env vars needed on Windows any more.
 
 ## State
-- Tests: 194 PASS, 0 failures (full run ~18 min)
-- Run tests with `PYTHONIOENCODING=utf-8 PYTHONUTF8=1` on this machine (cp1252 console crash otherwise).
+- Tests: `ONLY=handout` 11 PASS and `ONLY=ro` 22 PASS via quiet.py from PowerShell, no env vars; plain `npm test` piped also fine. Full run not repeated (last full: 194 PASS); no app code changed, so no rebuild.
 - Uncommitted: this file only
-- Pushed: no (main is 17 commits ahead of origin)
+- Pushed: no (main is 18 commits ahead of origin)
 
 ## Next sub-step
-Fix the test output encoding so the env vars above are not needed: force UTF-8 stdout in `tests/test_web.py` (`sys.stdout.reconfigure(encoding='utf-8')`) and in `tools/session/quiet.py` when reading the child output. Check: `node tools/py.js tools/session/quiet.py -- npm test` with `ONLY=handout` and no env vars on Windows.
+Handout: make missing scene thumbnails before printing. In `72-scenes.js` `Handout.print()`, when scenes lack `Thumbs.url`, offer "Make pictures first" (toast action or inline button) that visits each scene in turn (`goScene` + `Thumbs.ensure`, waiting like capture does), returns to the original scene, then prints. Add the Romanian string; extend test `handout()` (`ONLY=handout`) with a scene without a thumbnail that gets one.
 
 ## After that
-- Handout: make missing scene thumbnails before printing (visit scenes off-screen or offer "Make pictures first")
 - Maybe: a small flight badge on scene thumbnails (today the setting shows only on hover)
 - Maybe: "follow on entry" per route (saved), like Draw on entry
 - Layers: click/hover on layer features (name card), undo for layer edits, reorder layers; cross-fade between year files
