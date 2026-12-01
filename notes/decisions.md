@@ -23,3 +23,4 @@ Don't re-open these unless the owner asks. One line each: date - decision - why.
 - 2026-12-01 - Appearance is one global, per-device setting (Library > Appearance: Automatic / Light / Dark, `stage.theme`), not per scene. It covers Wikipedia, search, the Note panel (which gets a light look) and the football pitch; chrome, maps, boards and files keep their own look.
 - 2026-12-01 - Romanian = full UI translation (menus, titles, help, toasts) with a Language choice in the Library; done as its own step.
 - 2026-12-01 - Esri imagery uses `?blankTile=false` so missing high-zoom tiles 404 and MapLibre overzooms the parent, instead of showing Esri's grey "Map data not yet available" tile.
+- 2026-12-01 - UI translation works by exact-match English keys + a MutationObserver (not by wrapping every string); values via tx(); switching language reloads the page.
