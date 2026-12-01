@@ -256,7 +256,7 @@ const Handout = {
     const n = t.scenes.length, urls = await Promise.all(t.scenes.map(s => Thumbs.url(s.id)));
     h.innerHTML = t.scenes.map((s, i) => `<section class="ho-p">
       <header><span translate="no">${esc(t.name)}</span><span>${esc(tx('Scene {0} of {1}', i + 1, n))}</span></header>
-      <div class="ho-th${urls[i] ? '' : ' ph'}">${urls[i] ? `<img src="${urls[i]}" alt="">` : sceneGlyph(s)}</div>
+      <div class="ho-th${urls[i] ? '' : ' ho-ph'}">${urls[i] ? `<img src="${urls[i]}" alt="">` : sceneGlyph(s)}</div>
       <h2 translate="no">${esc(s.name)}</h2>
       ${s.notes?.trim() ? `<div class="ho-n" translate="no">${esc(s.notes.trim())}</div>` : ''}
     </section>`).join('');

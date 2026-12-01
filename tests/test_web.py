@@ -339,6 +339,9 @@ async def handout(b):
     await pg.emulate_media(media='print'); await pg.screenshot(path=str(OUT / 'handout_print.png'), full_page=True)
     vis = await pg.evaluate("[getComputedStyle(document.querySelector('#handout')).display, getComputedStyle(document.querySelector('#stage')).display, getComputedStyle(document.querySelector('#dock')).display]")
     check(vis == ['block', 'none', 'none'], f'handout: in print only the handout shows {vis}')
+    inside = await pg.evaluate("""[...document.querySelectorAll('#handout .ho-p')].map(p => { const a = p.querySelector('header').getBoundingClientRect(), b = p.querySelector('.ho-th').getBoundingClientRect(), c = p.querySelector('h2').getBoundingClientRect();
+        return getComputedStyle(p.querySelector('.ho-th')).position === 'static' && b.top >= a.bottom - 1 && c.top >= b.bottom - 1 && b.width > 200; })""")
+    check(inside == [True, True, True], f'handout: each picture sits in its own page between header and name {inside}')
     pdf = await pg.pdf(format='A4', print_background=True); (OUT / 'handout.pdf').write_bytes(pdf)
     pages = len(re.findall(rb'/Type\s*/Page[^s]', pdf))
     check(pages == 3, f'handout: the PDF has one page per scene ({pages})')
