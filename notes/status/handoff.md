@@ -1,31 +1,32 @@
 # Handoff - 2026-12-01
 
 ## Done this session
-- 41b974f Year slider for map layers (prompt 9, roadmap 8 step 2)
-  - `24-geo.js`: `featYear` reads start/end-like properties into `_y0`/`_y1`; `fileYear` reads a year from the file name (`world_1880`, `world_bc300`).
-  - `syncLayers` filters dated features by `st.year` and shows only the latest year file at or before it (`snapPick`; others get a `['literal', false]` filter).
-  - `yearBar()`: glass year + arrows + slider at the top of the map; the year stays when idle; `[` `]` step through `layerStops` (map `key()`).
-  - Adding a year file moves to its year; dated features start at their earliest date.
-  - historical-basemaps checked: GPL-3.0, one GeoJSON per year, no feature dates. Recorded in README and CLAUDE.md as suggested, not bundled or fetched.
-  - Test `years()` (`ONLY=years`, ~2 min, 13 checks), fixtures `tests/data/world_1880.geojson`, `world_1920.geojson`, `dated.geojson`; screens `map_years.png`, `map_years_idle.png`, `phone_years.png`.
+- 1ce8055 Follow on a map route (prompt 10, roadmap 9)
+  - `20-map.js`: right-click or 450 ms hold on a route opens a menu (`routeAt` -> `routeMenu`): Follow route, Dashed, Arrows, Delete route (undoable).
+  - `followRoute(i)`: `flyCam` to the start (pitch 50, zoom showing ~1/4 of the route), then per-frame `jumpTo` along the densified line, 8-24 s, bearing eased towards a look-ahead point (`lineWalk`, `lineAt`, `gcBearing`). `this.trip` while running; moveend skips `host.changed()` then.
+  - Stops on Esc, any map mousedown/touch/wheel, orbit, `apply()` (`stopFollow`). Reduced motion frames the whole route at once.
+  - Romanian strings, help line, README, CLAUDE.md, decisions.md. `densify` exported on `window.Stage`.
+  - Test `follow()` (`ONLY=follow`, ~40 s, 11 checks), screen `map_follow.png`.
 
 ## State
-- Tests: 164 PASS, 0 failures (full run ~15 min)
-- Run tests with `PYTHONIOENCODING=utf-8 PYTHONUTF8=1` on this machine: without it, test_web.py crashes printing a Romanian character (cp1252 console) after the first ro check.
-- Uncommitted: none (this file and decisions.md after commit)
-- Pushed: no (main is 11 commits ahead of origin)
+- Tests: 175 PASS, 0 failures (full run ~15 min)
+- Run tests with `PYTHONIOENCODING=utf-8 PYTHONUTF8=1` on this machine (cp1252 console crash otherwise).
+- Uncommitted: this file only
+- Pushed: no (main is 13 commits ahead of origin)
 
 ## Next sub-step
-Prompt 10 in notes/prompts.md: "Follow" on a map route (camera travels along it). Roadmap item 9.
+Prompt 11 in notes/prompts.md: per-scene flight style (`scene.fly` = slow / normal / cut), set from the Library scene menu; map `apply()` uses it on scene open. Roadmap item 10.
 
 ## After that
-- Fix quiet.py/test output encoding (set UTF-8 stdout in tests/test_web.py or quiet.py)
+- Maybe: "follow on entry" per route (saved), like Draw on entry
+- Fix quiet.py/test output encoding (UTF-8 stdout in tests/test_web.py or quiet.py)
 - Layers: click/hover on layer features (name card), undo for layer edits, reorder layers; cross-fade between year files
 - Maybe: Romanian sample topics on first run when ui=ro
 - Small: fact card GDP wording in ro; lift the fact card above the attribution chip; phone dock 93 px wider than its box
-- Maybe: MapLibre stack-overflow flake; arrows/dash toggle on an existing route
+- Maybe: MapLibre stack-overflow flake
 
 ## Open questions for the owner
 - Wording check: "scene" = "scenă", the stage area = "ecran", no topic = "Mod liber". OK?
 - Default appearance Automatic makes the note light on a light Windows. Keep, or default to Dark?
 - Should `.gitattributes` force LF for `src/`, `build/` and `docs/`?
+- Follow speed: 8-24 s per route (2.5 ms per km). Too fast or slow on the TV?
