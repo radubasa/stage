@@ -431,6 +431,37 @@ async def follow(b):
     await ctx.close()
 
 
+async def satellite(b):
+    """Satellite: Esri's missing deep-zoom tiles (404 without a CORS header, so a network error) must not switch the map to the coarse Sentinel-2 fallback"""
+    import zlib, struct
+    def png(w=256, h=256):
+        ch = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+        raw = b''.join(bytes([0]) + bytes([40, 90, 60]) * w for _ in range(h))
+        return bytes([137, 80, 78, 71, 13, 10, 26, 10]) + ch(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + ch(b'IDAT', zlib.compress(raw)) + ch(b'IEND', b'')
+    TILE = png(); hits = {'ok': 0, 'missing': 0}
+    async def sat_route(r):
+        u = r.request.url
+        if 'World_Imagery/MapServer/tile/' in u:
+            z = int(u.split('/tile/')[1].split('/')[0])
+            if z <= 12: hits['ok'] += 1; return await r.fulfill(body=TILE, content_type='image/png', headers={'access-control-allow-origin': '*'})
+            hits['missing'] += 1; return await r.abort('failed')  # a real 404 without CORS reaches the page as a failed fetch (status 0)
+        return await route(r)
+    ctx = await b.new_context(viewport={'width': 1600, 'height': 900}); await ctx.route('**/*', sat_route); ctx.set_default_timeout(120000)
+    pg = await ctx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append(f'PAGEERROR {e}'))
+    await pg.goto(URL); await pg.wait_for_timeout(3000)
+    mvw = "Stage.App.panes.find(h => h.view && h.view.map).view"
+    await pg.evaluate("""Stage.setLayout('one'); Stage.App.panes[0].set({type: 'map', style: 'satellite', proj: 'flat', cam: {center: [26.1, 44.43], zoom: 10, bearing: 0, pitch: 0}}); Stage.App.panes[0].changed()""")
+    await pg.wait_for_timeout(3000)
+    for z in (14, 16, 18):
+        await pg.evaluate(f"{mvw}.map.jumpTo({{zoom: {z}, pitch: 60}})"); await pg.wait_for_timeout(1500)
+    src = await pg.evaluate(f"{mvw}.map.getSource('sat').tiles[0]")
+    check(hits['ok'] > 0 and hits['missing'] > 6 and 'arcgisonline' in src, f'satellite: missing deep-zoom tiles keep Esri imagery, no Sentinel-2 fallback {hits} {src[:40]}')
+    check(await pg.evaluate(f"{mvw}.map.getSource('sat').maxzoom") == 20, 'satellite: Esri imagery goes to zoom 20')
+    check(not errs, 'satellite: no page errors' + ('' if not errs else ': ' + '; '.join(errs)))
+    await ctx.close()
+
+
 async def main():
     async with async_playwright() as p:
         launch = {'args': ARGS}
@@ -449,6 +480,8 @@ async def main():
             await flight(b); await b.close(); return
         if os.environ.get('ONLY') == 'handout':
             await handout(b); await b.close(); return
+        if os.environ.get('ONLY') == 'satellite':
+            await satellite(b); await b.close(); return
         if os.environ.get('ONLY') == 'follow':
             await follow(b); await b.close(); return
         pg = await ctx.new_page()
@@ -967,6 +1000,7 @@ async def main():
         await layers(b)
         await years(b)
         await follow(b)
+        await satellite(b)
         await flight(b)
         await handout(b)
         await b.close()

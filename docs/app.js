@@ -685,7 +685,7 @@ const ESRI_REF = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference
 const DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 /* if Esri imagery is ever refused, switch to Sentinel-2 cloudless by EOX (also used in MapLibre's own globe example) */
 const EOX = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg';
-let SAT_FALLBACK = false;
+let SAT_FALLBACK = false, SAT_OK = false;
 const EMPTY_FC = { type: 'FeatureCollection', features: [] };
 let _world = null;
 function worldFC() {
@@ -749,7 +749,7 @@ function baseStyle(kind, labels, proj = 'globe') {
   };
   if (kind === 'satellite') return {
     version: 8, glyphs: GLYPHS, projection, sky: SKY,
-    sources: { sat: { type: 'raster', tiles: [ESRI_IMG], tileSize: 256, maxzoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }, ref: { type: 'raster', tiles: [ESRI_REF], tileSize: 256, maxzoom: 19 } },
+    sources: { sat: { type: 'raster', tiles: [ESRI_IMG], tileSize: 256, maxzoom: 20, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }, ref: { type: 'raster', tiles: [ESRI_REF], tileSize: 256, maxzoom: 19 } },
     layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#05070a' } }, { id: 'sat', type: 'raster', source: 'sat' }, ...(labels ? [{ id: 'ref', type: 'raster', source: 'ref' }] : [])]
   };
   const s = MAP_STYLES[kind] || MAP_STYLES.atlas, net = NET.ok !== false;
@@ -858,9 +858,16 @@ VIEWS.map = class {
     } catch (e) { console.error(e); this.el.append(el('<div class="map-msg"><div><b>The map could not start</b>This browser may have WebGL switched off.</div></div>')); return; }
     const m = this.map;
     m.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+    /* Esri answers a missing deep-zoom tile with a 404 that has no CORS header, so the browser reports it as a network error (no status).
+       Those are normal when zoomed in close, so fall back to Sentinel-2 only when Esri has never delivered a single tile. */
     let satErr = 0;
-    m.on('error', e => { if (e?.sourceId === 'sat' && e.error?.status !== 404 && !SAT_FALLBACK && NET.ok && navigator.onLine && this.st.style === 'satellite' && ++satErr > 6) { SAT_FALLBACK = true; this.swapStyle(); } });
-    m.on('style.load', () => this.onStyle());
+    m.on('data', e => { if (!SAT_OK && e.sourceId === 'sat' && e.tile && e.dataType === 'source' && this.st.style === 'satellite' && !SAT_FALLBACK) SAT_OK = true; });
+    m.on('error', e => { if (e?.sourceId === 'sat' && e.error?.status !== 404 && !SAT_OK && !SAT_FALLBACK && NET.ok && navigator.onLine && this.st.style === 'satellite' && ++satErr > 6) { SAT_FALLBACK = true; this.swapStyle(); } });
+    m.on('style.load', () => {
+      /* sharper imagery in 3D: when tilted, MapLibre loads fewer, coarser tiles (at most 3x the flat count); allow more for the satellite */
+      for (const id of ['sat', 'ref']) if (m.getSource(id)) try { m.setSourceTileLodParams(7, 6, id); } catch (e) { }
+      this.onStyle();
+    });
     m.on('moveend', () => { this.fly = null; this.fixSize(); if (!this.orbiting && !this.trip) this.host.changed(); });
     /* MapLibre 5 swaps in a new camera object when a style loads (projection set-up). A flight that is already running keeps copying
        the camera it started with back into the map every frame, old panel size included, so pins and labels drift away from the map
