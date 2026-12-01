@@ -68,7 +68,7 @@ async def romanian(b):
     check('Capital' in art or len(art) > 20, 'ro: the Wikipedia article text is left as it is')
     # menus: map style and clear, board background and shapes; panel titles drawn on thumbnails
     menus = []
-    for pi, a in ((0, 'style'), (0, 'clear'), (1, 'bg'), (1, 'color')):
+    for pi, a in ((0, 'style'), (0, 'clear'), (0, 'lyr'), (1, 'bg'), (1, 'color')):
         await pg.evaluate(f"Stage.App.panes[{pi}].el.querySelector('[data-a={a}]').click()"); await pg.wait_for_timeout(300)
         menus.append(await pg.evaluate("document.querySelectorAll('.menu .mi').length"))
         left = await pg.evaluate(LEFT, '.menu')
@@ -110,6 +110,85 @@ async def romanian(b):
     await ph.close(); await ctx.close()
 
 
+IDLE = """(async () => { const v = Stage.App.panes.find(h => h.view && h.view.map).view, m = v.map;
+  for (let i = 0; i < 80 && (m.isMoving() || !m.loaded() || !v.styleReady || document.querySelector('#stage.animating')); i++) await new Promise(r => setTimeout(r, 250));
+  m.triggerRepaint(); await new Promise(r => m.once('idle', r)); })()"""
+
+
+async def layers(b):
+    """Map layers from GeoJSON, TopoJSON and KML files: added from the toolbar panel, recoloured, hidden, kept across style changes and reloads"""
+    ctx = await b.new_context(viewport={'width': 1600, 'height': 900}); await ctx.route('**/*', route); ctx.set_default_timeout(120000)
+    pg = await ctx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append(f'PAGEERROR {e}'))
+    await pg.goto(URL); await pg.wait_for_timeout(3000)
+    mvw = "Stage.App.panes.find(h => h.view && h.view.map).view"
+    await pg.evaluate("Stage.setLayout('one'); Stage.App.panes[0].set({type: 'map'}); Stage.App.panes[0].changed()"); await pg.wait_for_timeout(1500)
+    # parsing: names become labels, KML MultiGeometry of lines becomes a MultiLineString, a Stage library is not a layer
+    pk = await pg.evaluate("""(() => { const k = Stage.parseGeo(`<kml xmlns="http://www.opengis.net/kml/2.2"><Placemark><name>A</name><MultiGeometry><LineString><coordinates>1,2 3,4</coordinates></LineString><LineString><coordinates>5,6 7,8</coordinates></LineString></MultiGeometry></Placemark></kml>`);
+        const t = Stage.parseGeo(JSON.stringify({ type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]] }));
+        let bad = 'parsed'; try { Stage.parseGeo('{"topics": []}'); } catch (e) { bad = 'refused'; }
+        return [k.features[0].geometry.type, k.features[0].properties._label, t.features.length, bad]; })()""")
+    check(pk == ['MultiLineString', 'A', 1, 'refused'], f'layers: KML, bare geometries and non-geo JSON are parsed right {pk}')
+    # the toolbar button opens the layer panel; "Add a layer file" takes all three formats (the TopoJSON one is a plain .json)
+    await pg.evaluate(f"{mvw}.tb.querySelector('[data-a=lyr]').click()"); await pg.wait_for_selector('.lyrs'); await pg.wait_for_timeout(200)
+    note = await pg.evaluate("document.querySelector('.lyrs .lyr-note')?.textContent || ''")
+    check('GeoJSON' in note, 'layers: an empty map shows a hint in the layer panel')
+    async with pg.expect_file_chooser() as fc:
+        await pg.click('.lyrs .mi:last-child')
+    await (await fc.value).set_files([str(HERE / 'data' / n) for n in ('balkans.geojson', 'aegean-topo.json', 'straits.kml')])
+    await pg.wait_for_timeout(2500); await pg.evaluate(IDLE)
+    st = await pg.evaluate(f"""(() => {{ const v = {mvw}, m = v.map; return [v.st.layers.length, v.st.layers.map(l => !!m.getSource('ov-L-' + l.fileId)).every(Boolean),
+        Stage.App.topics.length, new Set(v.st.layers.map(l => l.c)).size]; }})()""")
+    check(st[0] == 3 and st[1] and st[2] == 4 and st[3] == 3, f'layers: three files become three map layers with their own colours (and no topic import) {st}')
+    await pg.evaluate(f"(() => {{ const m = {mvw}.map; m.jumpTo({{ center: [26.5, 43.5], zoom: 4.3 }}); }})()"); await pg.evaluate(IDLE)
+    q = await pg.evaluate(f"""(() => {{ const v = {mvw}, m = v.map, ids = v.st.layers.map(l => 'ov-L-' + l.fileId), n = k => m.queryRenderedFeatures({{ layers: ids.map(i => i + '-' + k) }});
+        return [n('fill').length, n('pt').length, n('line').length, [...new Set(n('lbl').map(f => f.properties._label))].sort().join('|')]; }})()""")
+    check(q[0] >= 4 and q[1] >= 2 and q[2] >= 5 and 'Wallachia' in q[3] and 'Aegean' in q[3], f'layers: polygons, points, lines and name labels are drawn {q}')
+    await pg.screenshot(path=str(OUT / 'map_layers.png'))
+    # panel: recolour the second layer, hide the third
+    await pg.evaluate(f"{mvw}.tb.querySelector('[data-a=lyr]').click()"); await pg.wait_for_selector('.lyrs'); await pg.wait_for_timeout(200)
+    rows = await pg.evaluate("[...document.querySelectorAll('.lyrs .lyr .nm')].map(b => b.textContent)")
+    check(rows == ['balkans.geojson', 'aegean-topo.json', 'straits.kml'], f'layers: the panel lists the layers by file name {rows}')
+    await pg.screenshot(path=str(OUT / 'map_layers_panel.png'))
+    await pg.click('.lyrs .lyr:nth-child(2) [data-a=col]'); await pg.wait_for_timeout(300)
+    await pg.click('.menu .mi:nth-child(4)'); await pg.wait_for_timeout(400)
+    await pg.click('.lyrs .lyr:nth-child(3) [data-a=vis]'); await pg.wait_for_timeout(400)
+    ed = await pg.evaluate(f"""(() => {{ const v = {mvw}, m = v.map, [a, b] = v.st.layers, s = l => 'ov-L-' + l.fileId;
+        return [a.c, m.getPaintProperty(s(a) + '-fill', 'fill-color'), !!b.hidden, m.getLayoutProperty(s(b) + '-fill', 'visibility'), !!document.querySelector('.lyrs .lyr.off')]; }})()""")
+    check(ed[0] == '#30d158' and ed[1] == '#30d158' and ed[2] and ed[3] == 'none' and ed[4], f'layers: the panel recolours and hides layers {ed}')
+    await pg.keyboard.press('Escape')
+    # a style change keeps them, with their colours
+    await pg.evaluate(f"{mvw}.setStyle('night')"); await pg.wait_for_timeout(1000); await pg.evaluate(IDLE)
+    sw = await pg.evaluate(f"""(() => {{ const v = {mvw}, m = v.map, [a, b] = v.st.layers, s = l => 'ov-L-' + l.fileId;
+        return [!!m.getLayer(s(a) + '-fill'), m.getPaintProperty(s(a) + '-fill', 'fill-color'), m.getLayoutProperty(s(b) + '-fill', 'visibility'), m.queryRenderedFeatures({{ layers: [s(a) + '-fill'] }}).length > 0]; }})()""")
+    check(sw == [True, '#30d158', 'none', True], f'layers: survive a map style change {sw}')
+    # scene save/restore: apply without layers removes them, the saved state brings them back
+    rs = await pg.evaluate(f"""(async () => {{ const v = {mvw}, m = v.map, saved = v.serialize(), s = 'ov-L-' + saved.layers[0].fileId;
+        v.apply({{ ...saved, layers: [] }}); const gone = !m.getSource(s); v.apply(saved); await new Promise(r => setTimeout(r, 600)); return [gone, !!m.getLayer(s + '-fill')]; }})()""")
+    check(rs == [True, True], f'layers: scene changes remove and restore them {rs}')
+    # a reload keeps them (live state + files in IndexedDB)
+    await pg.evaluate("Stage.App.panes[0].changed()"); await pg.wait_for_timeout(800)
+    await pg.reload(); await pg.wait_for_timeout(3000); await pg.evaluate(IDLE)
+    rl = await pg.evaluate(f"""(() => {{ const v = {mvw}, m = v.map; return [v.st.layers.length, v.st.layers.filter(l => m.getLayer('ov-L-' + l.fileId + '-fill')).length]; }})()""")
+    check(rl == [3, 3], f'layers: still there after a reload {rl}')
+    # removing a layer from the panel; the file stays in the library and is offered again
+    await pg.evaluate(f"{mvw}.tb.querySelector('[data-a=lyr]').click()"); await pg.wait_for_selector('.lyrs'); await pg.wait_for_timeout(200)
+    await pg.click('.lyrs .lyr:nth-child(4) [data-a=del]'); await pg.wait_for_timeout(500)
+    rm = await pg.evaluate(f"""(() => {{ const v = {mvw}; return [v.st.layers.length, [...document.querySelectorAll('.lyrs > .mi')].map(b => b.textContent)]; }})()""")
+    check(rm[0] == 2 and 'straits.kml' in rm[1], f'layers: remove takes it off the map and offers it again {rm}')
+    await pg.keyboard.press('Escape')
+    # phone: the panel fits the screen
+    ph = await b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True); await ph.route('**/*', route); ph.set_default_timeout(120000)
+    pp = await ph.new_page(); await pp.goto(URL); await pp.wait_for_timeout(3000)
+    await pp.evaluate("Stage.setLayout('one'); Stage.App.panes[0].set({type: 'map'})"); await pp.wait_for_timeout(1500)
+    await pp.evaluate(f"{mvw}.tb.querySelector('[data-a=lyr]').click()"); await pp.wait_for_selector('.lyrs'); await pp.wait_for_timeout(300)
+    r = await pp.evaluate("(() => { const r = document.querySelector('.lyrs').getBoundingClientRect(); return [r.left, r.right, innerWidth]; })()")
+    check(r[0] >= 0 and r[1] <= r[2], f'layers: the panel fits a phone screen {r}')
+    await pp.screenshot(path=str(OUT / 'phone_layers.png'))
+    check(not errs, 'layers: no page errors' + ('' if not errs else ': ' + '; '.join(errs[:3])))
+    await ph.close(); await ctx.close()
+
+
 async def main():
     async with async_playwright() as p:
         launch = {'args': ARGS}
@@ -120,6 +199,8 @@ async def main():
         await ctx.route('**/*', route); ctx.set_default_timeout(120000)
         if os.environ.get('ONLY') == 'ro':
             await romanian(b); await b.close(); return
+        if os.environ.get('ONLY') == 'layers':
+            await layers(b); await b.close(); return
         pg = await ctx.new_page()
         pg.set_default_timeout(120000)  # software WebGL (SwiftShader) can take over 30 s per screenshot on some machines
         errs = []
@@ -621,6 +702,7 @@ async def main():
 
         check(not errs, 'no page errors' + ('' if not errs else ':\n  ' + '\n  '.join(dict.fromkeys(errs))))
         await romanian(b)
+        await layers(b)
         await b.close()
 
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '--directory', str(ROOT / 'docs')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

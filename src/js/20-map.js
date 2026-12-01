@@ -228,7 +228,7 @@ VIEWS.map = class {
     L({ id: 'ov-route-arrow', type: 'symbol', source: 'ov-routes', filter: ['==', ['get', 'arrow'], true], layout: { 'symbol-placement': 'line', 'symbol-spacing': 170, 'icon-image': ['concat', 'ov-arr-', ['get', 'c']], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map' } });
     L({ id: 'ov-draft-case', type: 'line', source: 'ov-draft', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#000000', 'line-width': 5, 'line-opacity': .35 } });
     L({ id: 'ov-draft', type: 'line', source: 'ov-draft', paint: { 'line-color': '#ffffff', 'line-width': 2.2, 'line-dasharray': [1.2, 1.2] } });
-    this.applyPaint();
+    this.applyPaint(); this.syncLayers();
   }
   areaFC() { return this.st.area?.geojson ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: this.st.area.geojson }] } : EMPTY_FC; }
   areasFC() { return { type: 'FeatureCollection', features: (this.st.areas || []).map(a => { const r = densify([...a.pts, a.pts[0]]); return { type: 'Feature', properties: { c: a.c || '#ff453a' }, geometry: { type: 'Polygon', coordinates: [r] } }; }) }; }
@@ -542,6 +542,7 @@ VIEWS.map = class {
       <button class="tb-txt" data-a="style">${icon('layers')}<span></span></button>
       <button class="ib" data-a="proj"></button>
       <button class="ib" data-a="terrain" title="3D terrain">${icon('mountain')}</button>
+      <button class="ib" data-a="lyr" title="Map layers from files">${icon('mapl')}</button>
       <span class="sep"></span>
       <button class="ib" data-a="paint" title="Colour countries">${icon('paint')}</button>
       <button class="ib" data-a="pin" title="Drop pins">${icon('pin')}</button>
@@ -571,6 +572,7 @@ VIEWS.map = class {
       if (a === 'orbit') this.toggleOrbit();
       if (a === 'find') Palette.open('');
       if (a === 'clear') this.clearMenu(b);
+      if (a === 'lyr') this.layerPanel(b);
     });
     this.tb = tb; this.host.body.append(tb); this.syncToolbar();
   }
@@ -585,7 +587,7 @@ VIEWS.map = class {
     const tb = this.tb; if (!tb) return; const q = a => $(`[data-a=${a}]`, tb);
     $('span', q('style')).textContent = MAP_STYLES[this.st.style]?.name || 'Atlas';
     q('proj').innerHTML = icon(this.st.proj === 'globe' ? 'globe' : 'flat'); q('proj').title = this.st.proj === 'globe' ? 'Switch to a flat map (G)' : 'Switch to the globe (G)';
-    q('terrain').classList.toggle('on', !!this.st.terrain);
+    q('terrain').classList.toggle('on', !!this.st.terrain); q('lyr').classList.toggle('has', (this.st.layers || []).some(l => !l.hidden));
     ['paint', 'pin', 'route', 'poly', 'text', 'measure'].forEach(t => q(t).classList.toggle('on', this.tool === t));
     $('[data-g=tool]', tb).hidden = !this.tool; q('dash').hidden = this.tool !== 'route'; q('dash').classList.toggle('on', this.dash);
     q('arrow').hidden = this.tool !== 'route'; q('arrow').classList.toggle('on', this.arrow);
@@ -609,7 +611,7 @@ VIEWS.map = class {
     this.toggleOrbit(false);
     if (!this.map) return;
     if (prev.style !== this.st.style || prev.labels !== this.st.labels) this.swapStyle();
-    else { try { this.map.setProjection({ type: this.st.proj === 'globe' ? 'globe' : 'mercator' }); } catch (e) { } this.syncTerrain(); this.applyPaint(); this.updateSources(); this.renderPins(); this.renderTexts(); }
+    else { try { this.map.setProjection({ type: this.st.proj === 'globe' ? 'globe' : 'mercator' }); } catch (e) { } this.syncTerrain(); this.applyPaint(); this.updateSources(); this.syncLayers(); this.renderPins(); this.renderTexts(); }
     const c = this.st.cam, o = { center: c.center, zoom: this.fitZoom(c), bearing: c.bearing || 0, pitch: c.pitch || 0 };
     if (opts.animate && !reduceMotion()) this.flyCam({ ...o, speed: .7, curve: 1.42, essential: true, maxDuration: 6500 }); else this.map.jumpTo(o);
     if (opts.animate) this.playRoutes();

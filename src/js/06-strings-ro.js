@@ -97,6 +97,14 @@ const STR_RO = {
   'Drop a PDF, image or video here': 'Trage aici un PDF, o imagine sau un videoclip', 'Choose a file': 'Alege un fișier', 'From your library': 'Din biblioteca ta', 'Other file': 'Alt fișier',
   'Slides work best as a PDF. Files stay in this browser’s library.': 'Diapozitivele merg cel mai bine ca PDF. Fișierele rămân în biblioteca acestui browser.',
   'Previous page': 'Pagina anterioară', 'Next page': 'Pagina următoare',
+  /* map layers from files (24-geo.js) */
+  'Map layers from files': 'Straturi de hartă din fișiere', 'Map layers': 'Straturi de hartă', 'Show layer': 'Arată stratul', 'Hide layer': 'Ascunde stratul',
+  'Layer colour': 'Culoarea stratului', 'Show the whole layer': 'Arată tot stratul', 'Fill opacity': 'Opacitatea umplerii', 'Remove from this map': 'Scoate de pe această hartă',
+  'Missing file': 'Fișier lipsă', 'That file is not in this browser’s library': 'Fișierul nu este în biblioteca acestui browser',
+  'Show borders, routes or places from a GeoJSON, TopoJSON or KML file.': 'Arată granițe, rute sau locuri dintr-un fișier GeoJSON, TopoJSON sau KML.',
+  'Add a layer file': 'Adaugă un fișier cu un strat', 'That file has no map shapes Stage can read': 'Fișierul nu are forme de hartă pe care Stage le poate citi',
+  'Added “{0}” to the map': 'Am adăugat „{0}” pe hartă', '“{0}” is a map layer': '„{0}” este un strat de hartă',
+  'Borders, routes and places from this file are drawn on a map panel.': 'Granițele, rutele și locurile din acest fișier se desenează pe un panou cu hartă.', 'Show on a map': 'Arată pe o hartă',
 
   /* note and web page */
   'Double-click to write': 'Dublu clic pentru a scrie', 'Done': 'Gata', 'Edit': 'Editează', 'Forward': 'Înainte', 'Reload': 'Reîncarcă', 'Note text': 'Textul notiței',

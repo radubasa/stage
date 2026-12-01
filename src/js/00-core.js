@@ -59,6 +59,9 @@ const IP = {
   max: 'M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5',
   min: 'M4 14h6v6M20 10h-6V4M10 14l-6.5 6.5M14 10l6.5-6.5',
   close: 'M6 6l12 12M18 6L6 18',
+  eye: 'M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  eyeoff: 'M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 4l16 16',
+  mapl: 'M3.5 6.5L9 4l6 2.5L20.5 4v13.5L15 20l-6-2.5-5.5 2.5zM9 4v13.5M15 6.5V20',
   layers: 'M12 3.5l9 5-9 5-9-5zM3 13l9 5 9-5',
   caret: 'M7 10l5 5 5-5',
   export: 'M12 15V3.5M8 7.5l4-4 4 4M5 12v7.5h14V12',
@@ -144,15 +147,21 @@ const FileDB = (() => {
 async function addFiles(fileList) {
   const out = [];
   for (const f of fileList) {
-    if (/\.json$/i.test(f.name) || f.type === 'application/json') { try { importLibrary(JSON.parse(await f.text())); } catch (e) { toast('That JSON file is not a Stage library'); } continue; }
-    const rec = { id: 'f' + uid(), name: f.name, type: f.type || guessType(f.name), size: f.size, added: Date.now(), blob: f };
+    let type = f.type || guessType(f.name);
+    if (/\.json$/i.test(f.name) || f.type === 'application/json') {
+      let obj; try { obj = JSON.parse(await f.text()); } catch (e) { toast('That JSON file is not a Stage library'); continue; }
+      if (!isGeoJSON(obj)) { importLibrary(obj); continue; }
+      type = 'application/geo+json'; /* borders, routes or places: a map layer */
+    }
+    const rec = { id: 'f' + uid(), name: f.name, type, size: f.size, added: Date.now(), blob: f };
     await FileDB.put(rec); out.push(rec);
   }
   if (out.length) { toast(out.length === 1 ? tx('Added “{0}”', out[0].name) : txn(out.length, 'Added 1 file', 'Added {0} files')); Library.render(); }
   return out;
 }
-function guessType(n) { const e = (n.split('.').pop() || '').toLowerCase(); return { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg' }[e] || ''; }
-function fileKind(rec) { const t = rec?.type || ''; if (t === 'application/pdf' || /\.pdf$/i.test(rec?.name)) return 'pdf'; if (t.startsWith('image/')) return 'image'; if (t.startsWith('video/')) return 'video'; if (t.startsWith('audio/')) return 'audio'; return 'other'; }
+function guessType(n) { const e = (n.split('.').pop() || '').toLowerCase(); return { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', geojson: 'application/geo+json', topojson: 'application/geo+json', kml: 'application/vnd.google-earth.kml+xml', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg' }[e] || ''; }
+const isGeoJSON = o => !!o && typeof o === 'object' && !Array.isArray(o) && /^(FeatureCollection|Feature|Topology|GeometryCollection|(Multi)?(Point|LineString|Polygon))$/.test(o.type);
+function fileKind(rec) { const t = rec?.type || ''; if (t === 'application/pdf' || /\.pdf$/i.test(rec?.name)) return 'pdf'; if (/geo\+json|kml/.test(t) || /\.(geojson|topojson|kml)$/i.test(rec?.name)) return 'geo'; if (t.startsWith('image/')) return 'image'; if (t.startsWith('video/')) return 'video'; if (t.startsWith('audio/')) return 'audio'; return 'other'; }
 
 /* ---------- toast ---------- */
 let toastT;
@@ -171,12 +180,16 @@ const Menu = {
       b.onclick = e => { e.stopPropagation(); this.close(); onPick(it.id, it); };
       m.append(b);
     });
-    document.body.append(m); this.el = m;
+    this.show(anchor, m, opts);
+  },
+  /* any node as a popover (closes like a menu: outside click, Esc via close()) */
+  show(anchor, m, opts = {}) {
+    this.close(); document.body.append(m); this.el = m;
     const r = anchor.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
     let x = r.left, y = opts.up || r.bottom + mh + 8 > innerHeight ? r.top - mh - 8 : r.bottom + 8;
     x = clamp(x, 8, innerWidth - mw - 8); y = clamp(y, 8, innerHeight - mh - 8);
     m.style.left = x + 'px'; m.style.top = y + 'px';
-    setTimeout(() => { this._off = e => { if (!m.contains(e.target)) this.close(); }; document.addEventListener('pointerdown', this._off, true); });
+    setTimeout(() => { if (this.el !== m) return; this._off = e => { if (!m.contains(e.target)) this.close(); }; document.addEventListener('pointerdown', this._off, true); });
   },
   close() { if (this.el) { this.el.remove(); this.el = null; document.removeEventListener('pointerdown', this._off, true); } }
 };

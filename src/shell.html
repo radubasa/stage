@@ -108,6 +108,15 @@ body.idle #dock{opacity:0;transform:translate(-50%,18px)}
 .mi .k{margin-left:auto;color:var(--ink-3);font-size:13px}.mi:hover .k{color:#fffc}
 .menu hr{border:0;height:1px;background:var(--line);margin:5px 4px}
 .menu .lbl{font-size:13px;color:var(--ink-3);padding:6px 11px 3px}
+.lyrs{width:320px;max-width:calc(100vw - 16px)}
+.lyr{display:flex;align-items:center;gap:2px;min-height:40px;padding:0 2px}
+.lyr .ib{width:34px;height:34px;border-radius:10px}
+.lyr .nm{flex:1;min-width:0;height:34px;padding:0 6px;border-radius:9px;font-size:14px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lyr .nm:hover{background:var(--hover)}
+.lyr.off .nm,.lyr.miss .nm{color:var(--ink-3)}.lyr.miss .nm{font-style:italic}
+.lyr input[type=range]{width:64px;flex:none;accent-color:var(--accent)}
+.lyr-note{font-size:13px;color:var(--ink-2);padding:2px 11px 6px;line-height:1.4}
+.tb .ib.has{color:var(--accent)}
 #palette{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.42);display:none;justify-content:center;align-items:flex-start;padding:13vh 16px 16px}
 #palette.open{display:flex;animation:fadein .25s var(--ease)}
 .pal{width:min(660px,100%);border-radius:22px;overflow:hidden}
@@ -497,7 +506,7 @@ body.pv{overflow:auto}
 
 <div id="banner" class="glass chrome"><span id="bannerTxt"></span><button class="ib" id="bannerX" aria-label="Dismiss"></button></div>
 <div id="toast" class="glass" role="status" aria-live="polite"></div>
-<input type="file" id="fileIn" multiple accept=".pdf,image/*,video/*,audio/*,.json">
+<input type="file" id="fileIn" multiple accept=".pdf,image/*,video/*,audio/*,.json,.geojson,.topojson,.kml">
 <input type="file" id="importIn" accept=".json,application/json">
 
 <!--BODY_SCRIPTS-->

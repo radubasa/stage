@@ -61,6 +61,9 @@ const IP = {
   max: 'M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5',
   min: 'M4 14h6v6M20 10h-6V4M10 14l-6.5 6.5M14 10l6.5-6.5',
   close: 'M6 6l12 12M18 6L6 18',
+  eye: 'M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  eyeoff: 'M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 4l16 16',
+  mapl: 'M3.5 6.5L9 4l6 2.5L20.5 4v13.5L15 20l-6-2.5-5.5 2.5zM9 4v13.5M15 6.5V20',
   layers: 'M12 3.5l9 5-9 5-9-5zM3 13l9 5 9-5',
   caret: 'M7 10l5 5 5-5',
   export: 'M12 15V3.5M8 7.5l4-4 4 4M5 12v7.5h14V12',
@@ -146,15 +149,21 @@ const FileDB = (() => {
 async function addFiles(fileList) {
   const out = [];
   for (const f of fileList) {
-    if (/\.json$/i.test(f.name) || f.type === 'application/json') { try { importLibrary(JSON.parse(await f.text())); } catch (e) { toast('That JSON file is not a Stage library'); } continue; }
-    const rec = { id: 'f' + uid(), name: f.name, type: f.type || guessType(f.name), size: f.size, added: Date.now(), blob: f };
+    let type = f.type || guessType(f.name);
+    if (/\.json$/i.test(f.name) || f.type === 'application/json') {
+      let obj; try { obj = JSON.parse(await f.text()); } catch (e) { toast('That JSON file is not a Stage library'); continue; }
+      if (!isGeoJSON(obj)) { importLibrary(obj); continue; }
+      type = 'application/geo+json'; /* borders, routes or places: a map layer */
+    }
+    const rec = { id: 'f' + uid(), name: f.name, type, size: f.size, added: Date.now(), blob: f };
     await FileDB.put(rec); out.push(rec);
   }
   if (out.length) { toast(out.length === 1 ? tx('Added “{0}”', out[0].name) : txn(out.length, 'Added 1 file', 'Added {0} files')); Library.render(); }
   return out;
 }
-function guessType(n) { const e = (n.split('.').pop() || '').toLowerCase(); return { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg' }[e] || ''; }
-function fileKind(rec) { const t = rec?.type || ''; if (t === 'application/pdf' || /\.pdf$/i.test(rec?.name)) return 'pdf'; if (t.startsWith('image/')) return 'image'; if (t.startsWith('video/')) return 'video'; if (t.startsWith('audio/')) return 'audio'; return 'other'; }
+function guessType(n) { const e = (n.split('.').pop() || '').toLowerCase(); return { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', geojson: 'application/geo+json', topojson: 'application/geo+json', kml: 'application/vnd.google-earth.kml+xml', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg' }[e] || ''; }
+const isGeoJSON = o => !!o && typeof o === 'object' && !Array.isArray(o) && /^(FeatureCollection|Feature|Topology|GeometryCollection|(Multi)?(Point|LineString|Polygon))$/.test(o.type);
+function fileKind(rec) { const t = rec?.type || ''; if (t === 'application/pdf' || /\.pdf$/i.test(rec?.name)) return 'pdf'; if (/geo\+json|kml/.test(t) || /\.(geojson|topojson|kml)$/i.test(rec?.name)) return 'geo'; if (t.startsWith('image/')) return 'image'; if (t.startsWith('video/')) return 'video'; if (t.startsWith('audio/')) return 'audio'; return 'other'; }
 
 /* ---------- toast ---------- */
 let toastT;
@@ -173,12 +182,16 @@ const Menu = {
       b.onclick = e => { e.stopPropagation(); this.close(); onPick(it.id, it); };
       m.append(b);
     });
-    document.body.append(m); this.el = m;
+    this.show(anchor, m, opts);
+  },
+  /* any node as a popover (closes like a menu: outside click, Esc via close()) */
+  show(anchor, m, opts = {}) {
+    this.close(); document.body.append(m); this.el = m;
     const r = anchor.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
     let x = r.left, y = opts.up || r.bottom + mh + 8 > innerHeight ? r.top - mh - 8 : r.bottom + 8;
     x = clamp(x, 8, innerWidth - mw - 8); y = clamp(y, 8, innerHeight - mh - 8);
     m.style.left = x + 'px'; m.style.top = y + 'px';
-    setTimeout(() => { this._off = e => { if (!m.contains(e.target)) this.close(); }; document.addEventListener('pointerdown', this._off, true); });
+    setTimeout(() => { if (this.el !== m) return; this._off = e => { if (!m.contains(e.target)) this.close(); }; document.addEventListener('pointerdown', this._off, true); });
   },
   close() { if (this.el) { this.el.remove(); this.el = null; document.removeEventListener('pointerdown', this._off, true); } }
 };
@@ -344,6 +357,14 @@ const STR_RO = {
   'Drop a PDF, image or video here': 'Trage aici un PDF, o imagine sau un videoclip', 'Choose a file': 'Alege un fișier', 'From your library': 'Din biblioteca ta', 'Other file': 'Alt fișier',
   'Slides work best as a PDF. Files stay in this browser’s library.': 'Diapozitivele merg cel mai bine ca PDF. Fișierele rămân în biblioteca acestui browser.',
   'Previous page': 'Pagina anterioară', 'Next page': 'Pagina următoare',
+  /* map layers from files (24-geo.js) */
+  'Map layers from files': 'Straturi de hartă din fișiere', 'Map layers': 'Straturi de hartă', 'Show layer': 'Arată stratul', 'Hide layer': 'Ascunde stratul',
+  'Layer colour': 'Culoarea stratului', 'Show the whole layer': 'Arată tot stratul', 'Fill opacity': 'Opacitatea umplerii', 'Remove from this map': 'Scoate de pe această hartă',
+  'Missing file': 'Fișier lipsă', 'That file is not in this browser’s library': 'Fișierul nu este în biblioteca acestui browser',
+  'Show borders, routes or places from a GeoJSON, TopoJSON or KML file.': 'Arată granițe, rute sau locuri dintr-un fișier GeoJSON, TopoJSON sau KML.',
+  'Add a layer file': 'Adaugă un fișier cu un strat', 'That file has no map shapes Stage can read': 'Fișierul nu are forme de hartă pe care Stage le poate citi',
+  'Added “{0}” to the map': 'Am adăugat „{0}” pe hartă', '“{0}” is a map layer': '„{0}” este un strat de hartă',
+  'Borders, routes and places from this file are drawn on a map panel.': 'Granițele, rutele și locurile din acest fișier se desenează pe un panou cu hartă.', 'Show on a map': 'Arată pe o hartă',
 
   /* note and web page */
   'Double-click to write': 'Dublu clic pentru a scrie', 'Done': 'Gata', 'Edit': 'Editează', 'Forward': 'Înainte', 'Reload': 'Reîncarcă', 'Note text': 'Textul notiței',
@@ -875,7 +896,7 @@ VIEWS.map = class {
     L({ id: 'ov-route-arrow', type: 'symbol', source: 'ov-routes', filter: ['==', ['get', 'arrow'], true], layout: { 'symbol-placement': 'line', 'symbol-spacing': 170, 'icon-image': ['concat', 'ov-arr-', ['get', 'c']], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map' } });
     L({ id: 'ov-draft-case', type: 'line', source: 'ov-draft', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#000000', 'line-width': 5, 'line-opacity': .35 } });
     L({ id: 'ov-draft', type: 'line', source: 'ov-draft', paint: { 'line-color': '#ffffff', 'line-width': 2.2, 'line-dasharray': [1.2, 1.2] } });
-    this.applyPaint();
+    this.applyPaint(); this.syncLayers();
   }
   areaFC() { return this.st.area?.geojson ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: this.st.area.geojson }] } : EMPTY_FC; }
   areasFC() { return { type: 'FeatureCollection', features: (this.st.areas || []).map(a => { const r = densify([...a.pts, a.pts[0]]); return { type: 'Feature', properties: { c: a.c || '#ff453a' }, geometry: { type: 'Polygon', coordinates: [r] } }; }) }; }
@@ -1189,6 +1210,7 @@ VIEWS.map = class {
       <button class="tb-txt" data-a="style">${icon('layers')}<span></span></button>
       <button class="ib" data-a="proj"></button>
       <button class="ib" data-a="terrain" title="3D terrain">${icon('mountain')}</button>
+      <button class="ib" data-a="lyr" title="Map layers from files">${icon('mapl')}</button>
       <span class="sep"></span>
       <button class="ib" data-a="paint" title="Colour countries">${icon('paint')}</button>
       <button class="ib" data-a="pin" title="Drop pins">${icon('pin')}</button>
@@ -1218,6 +1240,7 @@ VIEWS.map = class {
       if (a === 'orbit') this.toggleOrbit();
       if (a === 'find') Palette.open('');
       if (a === 'clear') this.clearMenu(b);
+      if (a === 'lyr') this.layerPanel(b);
     });
     this.tb = tb; this.host.body.append(tb); this.syncToolbar();
   }
@@ -1232,7 +1255,7 @@ VIEWS.map = class {
     const tb = this.tb; if (!tb) return; const q = a => $(`[data-a=${a}]`, tb);
     $('span', q('style')).textContent = MAP_STYLES[this.st.style]?.name || 'Atlas';
     q('proj').innerHTML = icon(this.st.proj === 'globe' ? 'globe' : 'flat'); q('proj').title = this.st.proj === 'globe' ? 'Switch to a flat map (G)' : 'Switch to the globe (G)';
-    q('terrain').classList.toggle('on', !!this.st.terrain);
+    q('terrain').classList.toggle('on', !!this.st.terrain); q('lyr').classList.toggle('has', (this.st.layers || []).some(l => !l.hidden));
     ['paint', 'pin', 'route', 'poly', 'text', 'measure'].forEach(t => q(t).classList.toggle('on', this.tool === t));
     $('[data-g=tool]', tb).hidden = !this.tool; q('dash').hidden = this.tool !== 'route'; q('dash').classList.toggle('on', this.dash);
     q('arrow').hidden = this.tool !== 'route'; q('arrow').classList.toggle('on', this.arrow);
@@ -1256,7 +1279,7 @@ VIEWS.map = class {
     this.toggleOrbit(false);
     if (!this.map) return;
     if (prev.style !== this.st.style || prev.labels !== this.st.labels) this.swapStyle();
-    else { try { this.map.setProjection({ type: this.st.proj === 'globe' ? 'globe' : 'mercator' }); } catch (e) { } this.syncTerrain(); this.applyPaint(); this.updateSources(); this.renderPins(); this.renderTexts(); }
+    else { try { this.map.setProjection({ type: this.st.proj === 'globe' ? 'globe' : 'mercator' }); } catch (e) { } this.syncTerrain(); this.applyPaint(); this.updateSources(); this.syncLayers(); this.renderPins(); this.renderTexts(); }
     const c = this.st.cam, o = { center: c.center, zoom: this.fitZoom(c), bearing: c.bearing || 0, pitch: c.pitch || 0 };
     if (opts.animate && !reduceMotion()) this.flyCam({ ...o, speed: .7, curve: 1.42, essential: true, maxDuration: 6500 }); else this.map.jumpTo(o);
     if (opts.animate) this.playRoutes();
@@ -1355,6 +1378,161 @@ function fmtBig(n, money) {
   return s + Math.round(n).toLocaleString(L);
 }
 function fmtArea(n) { return n == null ? '' : Math.round(n).toLocaleString(I18n.lang) + ' km²'; }
+
+/* 24-geo.js */
+/* ---------- map layers from files: GeoJSON, TopoJSON, KML ----------
+   st.layers = [{fileId, c, opacity, hidden?}] on a map panel. The file stays in FileDB; the parsed features are cached per file id.
+   Each layer gets source `ov-L-<file id>` and four style layers (fill, line, circle, label) under the searched-area outline,
+   added again after every style change (addOverlays → syncLayers). */
+const LAYER_OPACITY = .35;
+const GeoFiles = {
+  cache: new Map(),
+  /* → {fc, bbox, n} or null (file missing or unreadable) */
+  get(id) {
+    if (!this.cache.has(id)) this.cache.set(id, (async () => {
+      const rec = await FileDB.get(id); if (!rec?.blob) return null;
+      try { const fc = parseGeo(await rec.blob.text()); return fc.features.length ? { fc, bbox: geoBBox(fc), n: fc.features.length, name: rec.name } : null; }
+      catch (e) { console.warn('layer file', rec.name, e); return null; }
+    })().then(r => { if (!r) this.cache.delete(id); return r; }));
+    return this.cache.get(id);
+  }
+};
+/* any of the three formats → a plain FeatureCollection; every feature gets `_label` (its name, if it has one) */
+function parseGeo(text) {
+  const t = text.replace(/^﻿/, '').trimStart();
+  let fc = t.startsWith('<') ? kmlToFC(t) : null;
+  if (!fc) {
+    const o = JSON.parse(t);
+    if (o.type === 'Topology') fc = { type: 'FeatureCollection', features: Object.values(o.objects || {}).flatMap(obj => { const f = topojson.feature(o, obj); return f.type === 'FeatureCollection' ? f.features : [f]; }) };
+    else if (o.type === 'FeatureCollection') fc = o;
+    else if (o.type === 'Feature') fc = { type: 'FeatureCollection', features: [o] };
+    else if (o.type === 'GeometryCollection') fc = { type: 'FeatureCollection', features: (o.geometries || []).map(g => ({ type: 'Feature', properties: {}, geometry: g })) };
+    else if (o.type && o.coordinates) fc = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: o }] };
+    else throw new Error('not GeoJSON');
+  }
+  const features = (fc.features || []).filter(f => f?.geometry && (f.geometry.coordinates || f.geometry.geometries)).map(f => {
+    const p = f.properties && typeof f.properties === 'object' ? f.properties : {};
+    const nm = p.name ?? p.NAME ?? p.Name ?? p.title ?? p.label ?? '';
+    return { type: 'Feature', properties: { ...p, _label: typeof nm === 'string' || typeof nm === 'number' ? String(nm).slice(0, 80) : '' }, geometry: f.geometry };
+  });
+  return { type: 'FeatureCollection', features };
+}
+function kmlToFC(text) {
+  const doc = new DOMParser().parseFromString(text, 'application/xml'); if (doc.querySelector('parsererror')) throw new Error('bad KML');
+  const kids = (n, tag) => [...n.children].filter(c => c.localName === tag);
+  const coords = n => (n?.textContent || '').trim().split(/\s+/).map(s => s.split(',').map(Number)).filter(a => a.length >= 2 && isFinite(a[0]) && isFinite(a[1])).map(a => [a[0], a[1]]);
+  const ring = b => coords(b?.getElementsByTagNameNS('*', 'coordinates')[0]);
+  const geom = n => {
+    switch (n.localName) {
+      case 'Point': { const c = coords(kids(n, 'coordinates')[0]); return c.length ? { type: 'Point', coordinates: c[0] } : null; }
+      case 'LineString': { const c = coords(kids(n, 'coordinates')[0]); return c.length > 1 ? { type: 'LineString', coordinates: c } : null; }
+      case 'Polygon': { const o = ring(kids(n, 'outerBoundaryIs')[0]); return o.length > 2 ? { type: 'Polygon', coordinates: [o, ...kids(n, 'innerBoundaryIs').map(ring).filter(r => r.length > 2)] } : null; }
+      case 'MultiGeometry': { const g = [...n.children].map(geom).filter(Boolean); return g.length ? { type: 'GeometryCollection', geometries: g } : null; }
+      default: return null;
+    }
+  };
+  const features = [];
+  for (const pm of doc.getElementsByTagNameNS('*', 'Placemark')) {
+    const g = [...pm.children].map(geom).find(Boolean); if (!g) continue;
+    const props = { name: kids(pm, 'name')[0]?.textContent.trim() || '' };
+    /* a MultiGeometry of one kind becomes a Multi* geometry (style-layer filters stay simple) */
+    if (g.type === 'GeometryCollection') {
+      const ts = new Set(g.geometries.map(x => x.type));
+      if (ts.size === 1 && !ts.has('GeometryCollection')) { const t0 = g.geometries[0].type; features.push({ type: 'Feature', properties: props, geometry: { type: 'Multi' + t0, coordinates: g.geometries.map(x => x.coordinates) } }); }
+      else g.geometries.forEach(x => features.push({ type: 'Feature', properties: props, geometry: x }));
+    } else features.push({ type: 'Feature', properties: props, geometry: g });
+  }
+  return { type: 'FeatureCollection', features };
+}
+function geoBBox(fc) {
+  const b = [180, 90, -180, -90];
+  const walk = c => { if (typeof c[0] === 'number') { if (c[0] < b[0]) b[0] = c[0]; if (c[0] > b[2]) b[2] = c[0]; if (c[1] < b[1]) b[1] = c[1]; if (c[1] > b[3]) b[3] = c[1]; } else c.forEach(walk); };
+  const g = x => { if (x.type === 'GeometryCollection') x.geometries.forEach(g); else walk(x.coordinates); };
+  fc.features.forEach(f => g(f.geometry));
+  return b[0] <= b[2] ? b : null;
+}
+const POLY_T = ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], true, false];
+const POINT_T = ['match', ['geometry-type'], ['Point', 'MultiPoint'], true, false];
+
+Object.assign(VIEWS.map.prototype, {
+  /* (re)build the style layers for st.layers: after a style load, apply(), or an edit in the layer panel */
+  async syncLayers() {
+    const m = this.map; if (!m || !this.styleReady) return;
+    const tok = this.lyrTok = {}, ls = this.st.layers || [], want = new Set(ls.map(l => 'ov-L-' + l.fileId));
+    try {
+      m.getStyle().layers.forEach(L => { if (L.id.startsWith('ov-L-') && !want.has(L.source)) m.removeLayer(L.id); });
+      Object.keys(m.getStyle().sources).forEach(s => { if (s.startsWith('ov-L-') && !want.has(s)) m.removeSource(s); });
+    } catch (e) { }
+    for (const l of ls) {
+      const g = await GeoFiles.get(l.fileId); if (tok !== this.lyrTok || !this.styleReady || this.map !== m) return;
+      if (!g) continue;
+      const s = 'ov-L-' + l.fileId, c = l.c || '#ff9f0a', op = l.opacity ?? LAYER_OPACITY, vis = l.hidden ? 'none' : 'visible';
+      try {
+        if (!m.getSource(s)) m.addSource(s, { type: 'geojson', data: g.fc });
+        const before = m.getLayer('ov-area-glow') ? 'ov-area-glow' : undefined, add = o => { if (!m.getLayer(o.id)) m.addLayer(o, before); };
+        add({ id: s + '-fill', type: 'fill', source: s, filter: POLY_T, paint: {} });
+        add({ id: s + '-line', type: 'line', source: s, filter: ['!', POINT_T], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.2, 6, 2.4] } });
+        add({ id: s + '-pt', type: 'circle', source: s, filter: POINT_T, paint: { 'circle-radius': 5, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.5 } });
+        add({ id: s + '-lbl', type: 'symbol', source: s, filter: ['!=', ['get', '_label'], ''], layout: { 'text-field': ['get', '_label'], 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 1, 10.5, 6, 15], 'text-max-width': 8, 'text-offset': ['case', POINT_T, ['literal', [0, 1.1]], ['literal', [0, 0]]], 'text-anchor': ['case', POINT_T, 'top', 'center'] }, paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,.75)', 'text-halo-width': 1.4 } });
+        m.setPaintProperty(s + '-fill', 'fill-color', c); m.setPaintProperty(s + '-fill', 'fill-opacity', op);
+        m.setPaintProperty(s + '-line', 'line-color', c); m.setPaintProperty(s + '-line', 'line-opacity', Math.min(1, .55 + op));
+        m.setPaintProperty(s + '-pt', 'circle-color', c);
+        ['fill', 'line', 'pt', 'lbl'].forEach(k => m.setLayoutProperty(`${s}-${k}`, 'visibility', vis));
+      } catch (e) { console.warn('layer', e); }
+    }
+  },
+  /* add a library file as a layer (or show it again if it is already here), then frame it */
+  async addLayer(fileId) {
+    const g = await GeoFiles.get(fileId);
+    if (!g) return toast('That file has no map shapes Stage can read');
+    const ls = this.st.layers = this.st.layers || [];
+    let l = ls.find(x => x.fileId === fileId);
+    if (l) delete l.hidden; else { l = { fileId, c: COLORS[(ls.length + 2) % 6], opacity: LAYER_OPACITY }; ls.push(l); }
+    this.syncLayers(); this.host.changed(); this.fitLayer(fileId);
+    toast(tx('Added “{0}” to the map', g.name));
+  },
+  async fitLayer(fileId) {
+    const g = await GeoFiles.get(fileId); await this.ready; const m = this.map; if (!g?.bbox || !m) return;
+    const [w, s, e, n] = g.bbox, W = this.el.clientWidth, H = this.el.clientHeight, pad = Math.min(80, W / 6, H / 6);
+    if (e - w < 1e-6 && n - s < 1e-6) return this.flyCam({ center: [w, s], zoom: Math.max(m.getZoom(), 6), essential: true, ...(reduceMotion() ? { duration: 0 } : {}) });
+    m.fitBounds([[w, Math.max(s, -80)], [e, Math.min(n, 84)]], { padding: { top: pad + 30, bottom: pad + 40, left: pad, right: pad }, maxZoom: 9, essential: true, speed: .9, ...(reduceMotion() ? { duration: 0 } : {}) });
+  },
+  /* the toolbar's layer list: show/hide, colour, opacity, remove; add from the library or a new file */
+  async layerPanel(btn) {
+    const files = (await FileDB.list()).filter(f => fileKind(f) === 'geo'), ls = this.st.layers || [];
+    const p = el(`<div class="menu glass lyrs" role="dialog" aria-label="Map layers"><div class="lbl">Map layers</div></div>`);
+    const reopen = () => this.layerPanel(btn), edit = () => { this.syncLayers(); this.host.changed(); };
+    for (const l of ls) {
+      const g = await GeoFiles.get(l.fileId), rec = files.find(f => f.id === l.fileId);
+      const r = el(`<div class="lyr${l.hidden ? ' off' : ''}">
+        <button class="ib" data-a="vis" title="${l.hidden ? 'Show layer' : 'Hide layer'}" aria-label="${l.hidden ? 'Show layer' : 'Hide layer'}">${icon(l.hidden ? 'eyeoff' : 'eye')}</button>
+        <button class="ib" data-a="col" title="Layer colour" aria-label="Layer colour"><i class="mdot" style="background:${esc(l.c)}"></i></button>
+        <button class="nm" data-a="fit" title="Show the whole layer" translate="no"></button>
+        <input type="range" min="0" max="0.8" step="0.05" title="Fill opacity" aria-label="Fill opacity">
+        <button class="ib" data-a="del" title="Remove from this map" aria-label="Remove from this map">${icon('close')}</button></div>`);
+      $('.nm', r).textContent = g?.name || rec?.name || tx('Missing file'); if (!g) { r.classList.add('miss'); $('.nm', r).title = tx('That file is not in this browser’s library'); }
+      const rg = $('input', r); rg.value = l.opacity ?? LAYER_OPACITY;
+      rg.oninput = () => { l.opacity = +rg.value; this.syncLayers(); }; rg.onchange = () => this.host.changed();
+      r.addEventListener('click', e => {
+        const a = e.target.closest('[data-a]')?.dataset.a;
+        if (a === 'vis') { if (l.hidden) delete l.hidden; else l.hidden = true; edit(); reopen(); }
+        if (a === 'fit' && g) { Menu.close(); this.fitLayer(l.fileId); }
+        if (a === 'del') { ls.splice(ls.indexOf(l), 1); edit(); reopen(); }
+        if (a === 'col') Menu.open(btn, COLORS.slice(0, 6).map(c => ({ id: c, text: COLOR_NAMES[c], dot: c, on: c === l.c })), c => { l.c = c; edit(); reopen(); }, { up: true });
+      });
+      p.append(r);
+    }
+    if (!ls.length) p.append(el('<p class="lyr-note">Show borders, routes or places from a GeoJSON, TopoJSON or KML file.</p>'));
+    p.append(el('<hr>'));
+    const item = (ic, text, fn) => { const b = el(`<button class="mi">${icon(ic)}<span translate="no"></span></button>`); $('span', b).textContent = text; b.onclick = e => { e.stopPropagation(); Menu.close(); fn(); }; p.append(b); };
+    files.filter(f => !ls.some(l => l.fileId === f.id)).slice(0, 6).forEach(f => item('mapl', f.name, () => this.addLayer(f.id)));
+    const add = el(`<button class="mi">${icon('import')}<span>Add a layer file…</span></button>`);
+    add.onclick = e => { e.stopPropagation(); Menu.close(); pickFiles(async recs => { for (const r of recs) if (fileKind(r) === 'geo') await this.addLayer(r.id); }, GEO_ACCEPT); };
+    p.append(add);
+    Menu.show(btn, p, { up: true });
+  }
+});
+const GEO_ACCEPT = '.geojson,.topojson,.kml,.json';
 
 /* 30-wiki.js */
 /* ---------- Wikipedia reader pane ---------- */
@@ -1879,7 +2057,7 @@ VIEWS.board = class {
       if (a === 'fill') { this.fill = !this.fill; const s = this.st.strokes[this.sel]; if (s && (s.t === 'rect' || s.t === 'ellipse')) { s.f = this.fill; this.draw(); this.host.changed(); } this.syncToolbar(); }
       if (a === 'dash') { this.dash = !this.dash; const s = this.st.strokes[this.sel]; if (s && ['arrow', 'sarrow', 'line'].includes(s.t)) { s.d = this.dash; this.draw(); this.host.changed(); } this.syncToolbar(); }
       if (a === 'color') colorMenu(b, COLORS, () => { this.recolorSel(); if (this.tool === 'eraser') this.tool = 'pen'; this.syncToolbar(); });
-      if (a === 'pic') { const i = $('#fileIn'); i.value = ''; i.accept = 'image/*'; i.onchange = async () => { i.accept = '.pdf,image/*,video/*,audio/*,.json'; for (const f of i.files) await this.addImage(f); }; i.click(); }
+      if (a === 'pic') { const i = $('#fileIn'); i.value = ''; i.accept = 'image/*'; i.onchange = async () => { i.accept = FILE_ACCEPT; for (const f of i.files) await this.addImage(f); }; i.click(); }
       if (a === 'undo') this.undo();
       if (a === 'clear') {
         if (this.tool === 'select' && this.deleteSel()) return;
@@ -1931,7 +2109,7 @@ function pdfjs() {
   return pdfjsP;
 }
 const fmtSize = b => b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
-const KIND_ICON = { pdf: 'file', image: 'photo', video: 'play', audio: 'play', other: 'file' };
+const KIND_ICON = { pdf: 'file', image: 'photo', video: 'play', audio: 'play', geo: 'mapl', other: 'file' };
 
 VIEWS.file = class {
   constructor(host, st) {
@@ -1956,6 +2134,7 @@ VIEWS.file = class {
       } catch (e) { console.error(e); this.el.innerHTML = `<div class="pane-msg"><div><b>This PDF could not be opened</b>${window.pdfjsLib ? 'The file may be damaged or protected.' : 'The PDF viewer needs an internet connection the first time.'}</div></div>`; }
     } else if (this.kind === 'image') { const i = new Image(); i.src = this.url; i.alt = rec.name; this.el.append(i); }
     else if (this.kind === 'video') this.el.append(el(`<video controls playsinline src="${this.url}"></video>`));
+    else if (this.kind === 'geo') { this.el.innerHTML = `<div class="pane-msg"><div><b>${tx('“{0}” is a map layer', esc(rec.name))}</b>Borders, routes and places from this file are drawn on a map panel.<div class="btns"><button class="btn blue" data-a="onmap">Show on a map</button></div></div></div>`; $('[data-a=onmap]', this.el).onclick = () => App.openFile(rec); }
     else if (this.kind === 'audio') this.el.append(el(`<audio controls src="${this.url}"></audio>`));
     else this.el.innerHTML = `<div class="pane-msg"><div><b>${tx('“{0}” can’t be shown here', esc(rec.name))}</b>For PowerPoint or Keynote, export the deck as a PDF (File → Export → PDF) and drop that in instead. Each slide becomes a page you can flip with the arrow keys.</div></div>`;
     this.syncToolbar();
@@ -1999,7 +2178,8 @@ VIEWS.file = class {
   title() { return this.rec?.name || tx('File'); }
   destroy() { this.tok = null; this.ro.disconnect(); if (this.url) URL.revokeObjectURL(this.url); }
 };
-function pickFiles(cb) { const i = $('#fileIn'); i.value = ''; i.onchange = async () => { const recs = await addFiles([...i.files]); cb?.(recs); }; i.click(); }
+const FILE_ACCEPT = '.pdf,image/*,video/*,audio/*,.json,.geojson,.topojson,.kml';
+function pickFiles(cb, accept = FILE_ACCEPT) { const i = $('#fileIn'); i.value = ''; i.accept = accept; i.onchange = async () => { const recs = await addFiles([...i.files]); cb?.(recs); }; i.click(); }
 
 /* 60-note-web.js */
 /* ---------- note pane: big type that fits itself ---------- */
@@ -2246,9 +2426,11 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); Install.ev = 
 addEventListener('appinstalled', () => { Install.ev = null; toast('Stage is installed'); });
 
 /* ---------- app-level actions ---------- */
+/* a GeoJSON/TopoJSON/KML file goes onto a map panel as a layer */
+App.addLayer = (rec, h = targetPane('map')) => { if (h.view?.type !== 'map') { h.set(defaultState('map')); h.changed(); } return h.view.addLayer(rec.id); };
 App.showPlace = async p => { const h = targetPane('map'); if (h.view?.type !== 'map') { h.set(defaultState('map')); } h.changed(); await h.view.goTo(p); };
 App.openWiki = (title, lang) => { const h = targetPane('wiki'); if (h.view?.type === 'wiki') { if (lang) h.view.st.lang = lang; h.view.load(title); } else h.set({ type: 'wiki', lang: lang || App.lang, title }); h.changed(); };
-App.openFile = rec => { const h = targetPane('file'); h.set({ type: 'file', id: rec.id, page: 1 }); h.changed(); };
+App.openFile = rec => { if (fileKind(rec) === 'geo') return App.addLayer(rec); const h = targetPane('file'); h.set({ type: 'file', id: rec.id, page: 1 }); h.changed(); };
 App.newPane = kind => { const h = targetPane(kind === 'pitch' ? 'board' : kind); h.set(defaultState(kind)); h.changed(); };
 function mapView() { const f = App.panes[App.focus]; if (f.visible && f.view?.type === 'map') return f.view; return visiblePanes().find(p => p.view?.type === 'map')?.view; }
 
@@ -2567,7 +2749,7 @@ function initDrop() {
     e.preventDefault(); const p = paneAt(e.clientX, e.clientY) || targetPane('file'); clear();
     const files = [...(e.dataTransfer?.files || [])];
     if (files.length && p.view?.type === 'board' && files.every(f => f.type.startsWith('image/'))) { const r = p.view.cv.getBoundingClientRect(); const at = [(e.clientX - r.left - p.view.ox) / p.view.s, (e.clientY - r.top - p.view.oy) / p.view.s]; for (const f of files) await p.view.addImage(f, at); return; }
-    if (files.length) { const recs = await addFiles(files); if (recs[0]) { p.set({ type: 'file', id: recs[0].id, page: 1 }); p.changed(); } return; }
+    if (files.length) { const recs = await addFiles(files), geo = recs.filter(r => fileKind(r) === 'geo'); if (geo.length) { const h = p.view?.type === 'map' ? p : targetPane('map'); for (const r of geo) await App.addLayer(r, h); } const r0 = recs.find(r => fileKind(r) !== 'geo'); if (r0 && !geo.length) { p.set({ type: 'file', id: r0.id, page: 1 }); p.changed(); } return; }
     const u = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').trim().split('\n')[0];
     if (/^https?:\/\//i.test(u)) openUrl(u, p);
   });
@@ -3143,5 +3325,5 @@ async function checkNet() {
 }
 if (IS_PRESENTER) PresenterWin.boot(); else boot();
 
-window.Stage = { App, Topics, I18n, tx, txn, worldFC, bordersFC, goScene, setLayout, stepScene, Palette, Library, Ink, Notes, Presenter, PresenterWin, importLibrary, Thumbs, Overview, FileDB, Facts, Theme, ESRI_IMG, moveScene, duplicateScene, deleteScene, deleteTopic };
+window.Stage = { App, Topics, I18n, tx, txn, worldFC, bordersFC, goScene, setLayout, stepScene, Palette, Library, Ink, Notes, Presenter, PresenterWin, importLibrary, parseGeo, GeoFiles, Thumbs, Overview, FileDB, Facts, Theme, ESRI_IMG, moveScene, duplicateScene, deleteScene, deleteTopic };
 })();

@@ -7,7 +7,7 @@ function pdfjs() {
   return pdfjsP;
 }
 const fmtSize = b => b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
-const KIND_ICON = { pdf: 'file', image: 'photo', video: 'play', audio: 'play', other: 'file' };
+const KIND_ICON = { pdf: 'file', image: 'photo', video: 'play', audio: 'play', geo: 'mapl', other: 'file' };
 
 VIEWS.file = class {
   constructor(host, st) {
@@ -32,6 +32,7 @@ VIEWS.file = class {
       } catch (e) { console.error(e); this.el.innerHTML = `<div class="pane-msg"><div><b>This PDF could not be opened</b>${window.pdfjsLib ? 'The file may be damaged or protected.' : 'The PDF viewer needs an internet connection the first time.'}</div></div>`; }
     } else if (this.kind === 'image') { const i = new Image(); i.src = this.url; i.alt = rec.name; this.el.append(i); }
     else if (this.kind === 'video') this.el.append(el(`<video controls playsinline src="${this.url}"></video>`));
+    else if (this.kind === 'geo') { this.el.innerHTML = `<div class="pane-msg"><div><b>${tx('“{0}” is a map layer', esc(rec.name))}</b>Borders, routes and places from this file are drawn on a map panel.<div class="btns"><button class="btn blue" data-a="onmap">Show on a map</button></div></div></div>`; $('[data-a=onmap]', this.el).onclick = () => App.openFile(rec); }
     else if (this.kind === 'audio') this.el.append(el(`<audio controls src="${this.url}"></audio>`));
     else this.el.innerHTML = `<div class="pane-msg"><div><b>${tx('“{0}” can’t be shown here', esc(rec.name))}</b>For PowerPoint or Keynote, export the deck as a PDF (File → Export → PDF) and drop that in instead. Each slide becomes a page you can flip with the arrow keys.</div></div>`;
     this.syncToolbar();
@@ -75,4 +76,5 @@ VIEWS.file = class {
   title() { return this.rec?.name || tx('File'); }
   destroy() { this.tok = null; this.ro.disconnect(); if (this.url) URL.revokeObjectURL(this.url); }
 };
-function pickFiles(cb) { const i = $('#fileIn'); i.value = ''; i.onchange = async () => { const recs = await addFiles([...i.files]); cb?.(recs); }; i.click(); }
+const FILE_ACCEPT = '.pdf,image/*,video/*,audio/*,.json,.geojson,.topojson,.kml';
+function pickFiles(cb, accept = FILE_ACCEPT) { const i = $('#fileIn'); i.value = ''; i.accept = accept; i.onchange = async () => { const recs = await addFiles([...i.files]); cb?.(recs); }; i.click(); }

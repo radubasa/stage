@@ -1,0 +1,6 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{"NAME":"Wallachia"},"geometry":{"type":"Polygon","coordinates":[[[22.4,44.6],[26.0,43.7],[29.0,44.8],[27.3,45.5],[23.0,45.2],[22.4,44.6]]]}},
+{"type":"Feature","properties":{"NAME":"Moldavia"},"geometry":{"type":"MultiPolygon","coordinates":[[[[26.0,45.6],[28.2,45.4],[29.6,46.4],[28.2,48.2],[26.2,48.0],[26.0,45.6]]]]}},
+{"type":"Feature","properties":{"name":"Danube mouth"},"geometry":{"type":"Point","coordinates":[29.6,45.2]}},
+{"type":"Feature","properties":{},"geometry":{"type":"LineString","coordinates":[[18.4,45.0],[22.0,44.6],[26.0,43.7],[28.2,45.2]]}}
+]}

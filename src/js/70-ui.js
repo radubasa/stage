@@ -57,9 +57,11 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); Install.ev = 
 addEventListener('appinstalled', () => { Install.ev = null; toast('Stage is installed'); });
 
 /* ---------- app-level actions ---------- */
+/* a GeoJSON/TopoJSON/KML file goes onto a map panel as a layer */
+App.addLayer = (rec, h = targetPane('map')) => { if (h.view?.type !== 'map') { h.set(defaultState('map')); h.changed(); } return h.view.addLayer(rec.id); };
 App.showPlace = async p => { const h = targetPane('map'); if (h.view?.type !== 'map') { h.set(defaultState('map')); } h.changed(); await h.view.goTo(p); };
 App.openWiki = (title, lang) => { const h = targetPane('wiki'); if (h.view?.type === 'wiki') { if (lang) h.view.st.lang = lang; h.view.load(title); } else h.set({ type: 'wiki', lang: lang || App.lang, title }); h.changed(); };
-App.openFile = rec => { const h = targetPane('file'); h.set({ type: 'file', id: rec.id, page: 1 }); h.changed(); };
+App.openFile = rec => { if (fileKind(rec) === 'geo') return App.addLayer(rec); const h = targetPane('file'); h.set({ type: 'file', id: rec.id, page: 1 }); h.changed(); };
 App.newPane = kind => { const h = targetPane(kind === 'pitch' ? 'board' : kind); h.set(defaultState(kind)); h.changed(); };
 function mapView() { const f = App.panes[App.focus]; if (f.visible && f.view?.type === 'map') return f.view; return visiblePanes().find(p => p.view?.type === 'map')?.view; }
 
@@ -378,7 +380,7 @@ function initDrop() {
     e.preventDefault(); const p = paneAt(e.clientX, e.clientY) || targetPane('file'); clear();
     const files = [...(e.dataTransfer?.files || [])];
     if (files.length && p.view?.type === 'board' && files.every(f => f.type.startsWith('image/'))) { const r = p.view.cv.getBoundingClientRect(); const at = [(e.clientX - r.left - p.view.ox) / p.view.s, (e.clientY - r.top - p.view.oy) / p.view.s]; for (const f of files) await p.view.addImage(f, at); return; }
-    if (files.length) { const recs = await addFiles(files); if (recs[0]) { p.set({ type: 'file', id: recs[0].id, page: 1 }); p.changed(); } return; }
+    if (files.length) { const recs = await addFiles(files), geo = recs.filter(r => fileKind(r) === 'geo'); if (geo.length) { const h = p.view?.type === 'map' ? p : targetPane('map'); for (const r of geo) await App.addLayer(r, h); } const r0 = recs.find(r => fileKind(r) !== 'geo'); if (r0 && !geo.length) { p.set({ type: 'file', id: r0.id, page: 1 }); p.changed(); } return; }
     const u = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').trim().split('\n')[0];
     if (/^https?:\/\//i.test(u)) openUrl(u, p);
   });

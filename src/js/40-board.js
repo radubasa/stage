@@ -383,7 +383,7 @@ VIEWS.board = class {
       if (a === 'fill') { this.fill = !this.fill; const s = this.st.strokes[this.sel]; if (s && (s.t === 'rect' || s.t === 'ellipse')) { s.f = this.fill; this.draw(); this.host.changed(); } this.syncToolbar(); }
       if (a === 'dash') { this.dash = !this.dash; const s = this.st.strokes[this.sel]; if (s && ['arrow', 'sarrow', 'line'].includes(s.t)) { s.d = this.dash; this.draw(); this.host.changed(); } this.syncToolbar(); }
       if (a === 'color') colorMenu(b, COLORS, () => { this.recolorSel(); if (this.tool === 'eraser') this.tool = 'pen'; this.syncToolbar(); });
-      if (a === 'pic') { const i = $('#fileIn'); i.value = ''; i.accept = 'image/*'; i.onchange = async () => { i.accept = '.pdf,image/*,video/*,audio/*,.json'; for (const f of i.files) await this.addImage(f); }; i.click(); }
+      if (a === 'pic') { const i = $('#fileIn'); i.value = ''; i.accept = 'image/*'; i.onchange = async () => { i.accept = FILE_ACCEPT; for (const f of i.files) await this.addImage(f); }; i.click(); }
       if (a === 'undo') this.undo();
       if (a === 'clear') {
         if (this.tool === 'select' && this.deleteSel()) return;

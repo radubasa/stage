@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Straits</name>
+<Placemark><name>Bosphorus</name><Point><coordinates>29.05,41.12,0</coordinates></Point></Placemark>
+<Placemark><name>Marmara</name><Polygon><outerBoundaryIs><LinearRing><coordinates>26.6,40.4 29.0,40.4 29.0,41.0 26.6,40.9 26.6,40.4</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+<Placemark><name>Two lines</name><MultiGeometry><LineString><coordinates>26.2,40.0 26.7,40.4</coordinates></LineString><LineString><coordinates>29.0,41.0 29.1,41.2</coordinates></LineString></MultiGeometry></Placemark>
+</Document></kml>
