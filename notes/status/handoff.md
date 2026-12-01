@@ -1,15 +1,15 @@
 # Handoff - 2026-12-01
 
 ## Done this session
-- 82594f5 Map: the fact card is placed by measurement (`placeFact()` in `20-map.js`, anchor top-left + offset): inside the panel, clear of the attribution chip, the toolbar and the dock; decided at 230 px so it doesn't jump when facts load; re-placed after `fillFact`. Test + screenshot `tests/out/map_fact_corner.png`. CLAUDE.md map section updated.
+- a88367e Phone: dock fits the screen. Cause: `#lays` had an inline `display:flex` that beat `#dock .opt{display:none}`; moved to a CSS rule. Dock now 337 px at 390/360 px wide, buttons 44 px. Test `phone: dock fits the screen` + screenshot `tests/out/phone_dock.png` (dock not idle).
 
 ## State
-- Tests: full run 200 PASS, 0 failures
+- Tests: full run 201 PASS, 0 failures (~14 min)
 - Uncommitted: this file only
-- Pushed: no (main is 7 commits ahead of origin)
+- Pushed: no (main is 3 commits ahead of origin)
 
 ## Next sub-step
-Phone dock is about 93 px wider than its box: on the 390 px phone viewport `#dock` content overflows (see `tests/out/phone.png`). Find the cause in the dock CSS in `src/shell.html` (and `Dock` in `70-ui.js`), make it fit (hide or shrink lower-priority buttons under a width query), keep touch targets >= 40 px. Check: a phone test in `tests/test_web.py` that `#dock` scrollWidth <= clientWidth and its rect sits inside 0..390; look at the phone screenshots.
+Phone: when controls show, the panel header chip (`.ph` title pill + zoom button) covers the first lines of a paper panel (note heading hidden in `tests/out/phone_dock.png`). Give paper views (note, wiki, search) enough top padding under the header on narrow panels (shell CSS, container query or `@media (max-width:600px)`), without a gap on the TV. Check: phone test that the note's first heading top is below the header chip's bottom; look at phone and TV screenshots.
 
 ## After that
 - Maybe: "follow on entry" per route (saved), like Draw on entry
