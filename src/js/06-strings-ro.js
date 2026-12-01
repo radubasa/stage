@@ -98,7 +98,7 @@ const STR_RO = {
   'Slides work best as a PDF. Files stay in this browser’s library.': 'Diapozitivele merg cel mai bine ca PDF. Fișierele rămân în biblioteca acestui browser.',
   'Previous page': 'Pagina anterioară', 'Next page': 'Pagina următoare',
   /* map layers from files (24-geo.js) */
-  'Map layers from files': 'Straturi de hartă din fișiere', 'Map layers': 'Straturi de hartă', 'Show layer': 'Arată stratul', 'Hide layer': 'Ascunde stratul',
+  'Map layers from files': 'Straturi de hartă din fișiere', '{0} BC': '{0} î.Hr.', 'Previous date ([)': 'Data anterioară ([)', 'Next date (])': 'Data următoare (])', 'Previous date': 'Data anterioară', 'Next date': 'Data următoare', 'Year': 'Anul', 'Map layers with dates: previous / next date': 'Straturi cu date: data anterioară / următoare', 'Map layers': 'Straturi de hartă', 'Show layer': 'Arată stratul', 'Hide layer': 'Ascunde stratul',
   'Layer colour': 'Culoarea stratului', 'Show the whole layer': 'Arată tot stratul', 'Fill opacity': 'Opacitatea umplerii', 'Remove from this map': 'Scoate de pe această hartă',
   'Missing file': 'Fișier lipsă', 'That file is not in this browser’s library': 'Fișierul nu este în biblioteca acestui browser',
   'Show borders, routes or places from a GeoJSON, TopoJSON or KML file.': 'Arată granițe, rute sau locuri dintr-un fișier GeoJSON, TopoJSON sau KML.',

@@ -116,6 +116,14 @@ body.idle #dock{opacity:0;transform:translate(-50%,18px)}
 .lyr.off .nm,.lyr.miss .nm{color:var(--ink-3)}.lyr.miss .nm{font-style:italic}
 .lyr input[type=range]{width:64px;flex:none;accent-color:var(--accent)}
 .lyr-note{font-size:13px;color:var(--ink-2);padding:2px 11px 6px;line-height:1.4}
+.ybar{position:absolute;top:56px;left:10px;right:10px;z-index:4;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;transition:translate .45s var(--ease)}
+.ybar>*{pointer-events:auto}
+.yb-row{display:flex;align-items:center;gap:6px}
+.yb-y{min-width:96px;height:42px;padding:0 16px;border-radius:14px;display:grid;place-items:center;font:650 24px/1 var(--font);letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:#fff;white-space:nowrap}
+.ybar .ib{width:36px;height:36px;border-radius:12px}.ybar .ib:disabled{visibility:hidden}
+.ybar input[type=range]{width:min(340px,calc(100cqw - 40px));accent-color:var(--accent);margin:0}
+body.idle .ybar{translate:0 -44px}
+@container (max-height:420px){.ybar{top:52px}.yb-y{height:36px;font-size:20px;min-width:80px}}
 .tb .ib.has{color:var(--accent)}
 #palette{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.42);display:none;justify-content:center;align-items:flex-start;padding:13vh 16px 16px}
 #palette.open{display:flex;animation:fadein .25s var(--ease)}
@@ -492,6 +500,7 @@ body.pv{overflow:auto}
       <div><span>Presenter view: notes, next scene, timer</span><span><kbd>⇧P</kbd></span></div>
       <div><span>Presenter window: edit notes / pause timer</span><span><kbd>E</kbd><kbd>T</kbd></span></div>
       <div><span>Globe or flat map / spin the globe</span><span><kbd>G</kbd><kbd>O</kbd></span></div>
+      <div><span>Map layers with dates: previous / next date</span><span><kbd>[</kbd><kbd>]</kbd></span></div>
       <div><span>Map pin: kind, size, show from zoom</span><span><kbd>right-click</kbd><kbd>hold</kbd></span></div>
       <div><span>Whiteboard: select, pen, highlighter</span><span><kbd>V</kbd><kbd>P</kbd><kbd>H</kbd></span></div>
       <div><span>Whiteboard: arrow, rectangle, circle</span><span><kbd>A</kbd><kbd>R</kbd><kbd>X</kbd></span></div>

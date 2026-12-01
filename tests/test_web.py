@@ -189,6 +189,78 @@ async def layers(b):
     await ph.close(); await ctx.close()
 
 
+async def years(b):
+    """Year slider on map layers: a series of year files shows the latest one at or before the year, dated features show while they exist"""
+    ctx = await b.new_context(viewport={'width': 1600, 'height': 900}); await ctx.route('**/*', route); ctx.set_default_timeout(120000)
+    pg = await ctx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append(f'PAGEERROR {e}'))
+    await pg.goto(URL); await pg.wait_for_timeout(3000)
+    mvw = "Stage.App.panes.find(h => h.view && h.view.map).view"
+    await pg.evaluate("Stage.setLayout('one'); Stage.App.panes[0].set({type: 'map'}); Stage.App.panes[0].changed()"); await pg.wait_for_timeout(1500)
+    fy = await pg.evaluate("['world_1880.geojson', 'world_bc300.geojson', 'roads2.geojson', 'map 1500 BC.kml', 'Europe 1914.kml'].map(Stage.fileYear)")
+    check(fy == [1880, -300, None, -1500, 1914], f'years: years are read from file names {fy}')
+    txt = open(HERE / 'data' / 'dated.geojson', encoding='utf-8').read()
+    dy = await pg.evaluate("t => Stage.parseGeo(t).features.map(f => [f.properties._y0 ?? null, f.properties._y1 ?? null])", txt)
+    check(dy == [[1859, 1881], [1881, 1947], [-630, 700], [1459, None]], f'years: feature dates are read from start/end properties {dy}')
+    await pg.evaluate(f"{mvw}.tb.querySelector('[data-a=lyr]').click()"); await pg.wait_for_selector('.lyrs'); await pg.wait_for_timeout(200)
+    async with pg.expect_file_chooser() as fc:
+        await pg.click('.lyrs .mi:last-child')
+    await (await fc.value).set_files([str(HERE / 'data' / n) for n in ('world_1880.geojson', 'world_1920.geojson')])
+    await pg.wait_for_timeout(2500)
+    await pg.evaluate(f"{mvw}.map.jumpTo({{ center: [24.5, 46.2], zoom: 4.6 }})"); await pg.evaluate(IDLE)
+    shown = f"""(() => {{ const v = {mvw}, m = v.map; return [v.st.year, document.querySelector('.ybar .yb-y')?.textContent || '',
+        ...v.st.layers.map(l => m.queryRenderedFeatures({{ layers: ['ov-L-' + l.fileId + '-fill'] }}).length > 0)]; }})()"""
+    a = await pg.evaluate(shown)
+    check(a == [1920, '1920', False, True], f'years: adding year files moves to the last one and shows only that year {a}')
+    await pg.mouse.click(800, 600); await pg.keyboard.press('['); await pg.wait_for_timeout(500); await pg.evaluate(IDLE)
+    a = await pg.evaluate(shown)
+    check(a == [1880, '1880', True, False], f'years: [ steps back to the earlier year file {a}')
+    await pg.screenshot(path=str(OUT / 'map_years.png'))
+    await pg.evaluate(f"{mvw}.setYear(1900)"); await pg.wait_for_timeout(400); await pg.evaluate(IDLE)
+    a = await pg.evaluate(shown)
+    check(a[2:] == [True, False], f'years: between two files the earlier one stays {a}')
+    # a file with dated features joins the slider
+    await pg.evaluate(f"{mvw}.tb.querySelector('[data-a=lyr]').click()"); await pg.wait_for_selector('.lyrs'); await pg.wait_for_timeout(200)
+    async with pg.expect_file_chooser() as fc:
+        await pg.click('.lyrs .mi:last-child')
+    await (await fc.value).set_files([str(HERE / 'data' / 'dated.geojson')])
+    await pg.wait_for_timeout(1500)
+    lbl = f"""(() => {{ const v = {mvw}, m = v.map, l = v.st.layers[2], s = 'ov-L-' + l.fileId; return [...new Set(m.queryRenderedFeatures({{ layers: [s + '-lbl', s + '-pt'] }}).map(f => f.properties._label))].sort().join('|'); }})()"""
+    await pg.evaluate(f"{mvw}.map.jumpTo({{ center: [26, 45.6], zoom: 5 }})"); await pg.evaluate(IDLE)
+    for y, want in ((1900, 'Bucharest|Kingdom of Romania'), (1860, 'Bucharest|United Principalities'), (100, 'Histria')):
+        await pg.evaluate(f"{mvw}.setYear({y})"); await pg.wait_for_timeout(400); await pg.evaluate(IDLE)
+        got = await pg.evaluate(lbl)
+        check(got == want, f'years: in {y} the dated layer shows {want} ({got})')
+    bc = await pg.evaluate(f"(async () => {{ {mvw}.setYear(-100); await new Promise(r => setTimeout(r, 300)); return document.querySelector('.ybar .yb-y').textContent; }})()")
+    check(bc == '100 BC', f'years: years before Christ read "BC" {bc}')
+    # saved with the scene; a scene without dated layers has no year bar
+    rs = await pg.evaluate(f"""(async () => {{ const v = {mvw}, saved = v.serialize(); v.apply({{ ...saved, layers: [], year: undefined }}); await new Promise(r => setTimeout(r, 400));
+        const gone = !document.querySelector('.ybar'); v.apply({{ ...saved, year: 1880 }}); await new Promise(r => setTimeout(r, 600));
+        return [saved.year, gone, document.querySelector('.ybar .yb-y')?.textContent]; }})()""")
+    check(rs == [-100, True, '1880'], f'years: the year is saved with the scene and the bar leaves with the layers {rs}')
+    # presenting: the year stays, the slider fades
+    op = await pg.evaluate("""(async () => { const st = document.createElement('style'); st.id = 'notr'; st.textContent = '*{transition:none!important}'; document.head.append(st);
+        document.body.classList.add('idle'); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const c = s => getComputedStyle(document.querySelector(s)).opacity;
+        return [c('.ybar .yb-y'), c('.ybar input'), c('.ybar .ib')]; })()""")
+    check(op == ['1', '0', '0'], f'years: when idle the year stays and the slider hides {op}')
+    await pg.screenshot(path=str(OUT / 'map_years_idle.png'))
+    await pg.evaluate("document.body.classList.remove('idle'); document.getElementById('notr').remove()")
+    # phone: the bar fits
+    ph = await b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True); await ph.route('**/*', route); ph.set_default_timeout(120000)
+    pp = await ph.new_page(); await pp.goto(URL); await pp.wait_for_timeout(3000)
+    await pp.evaluate("Stage.setLayout('one'); Stage.App.panes[0].set({type: 'map'})"); await pp.wait_for_timeout(1500)
+    await pp.evaluate(f"{mvw}.tb.querySelector('[data-a=lyr]').click()"); await pp.wait_for_selector('.lyrs'); await pp.wait_for_timeout(300)
+    async with pp.expect_file_chooser() as fc:
+        await pp.click('.lyrs .mi:last-child')
+    await (await fc.value).set_files([str(HERE / 'data' / n) for n in ('world_1880.geojson', 'world_1920.geojson', 'dated.geojson')])
+    await pp.wait_for_timeout(2500)
+    r = await pp.evaluate("(() => { const b = document.querySelector('.ybar'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.left, r.right, innerWidth]; })()")
+    check(r and r[0] >= 0 and r[1] <= r[2], f'years: the year bar fits a phone screen {r}')
+    await pp.screenshot(path=str(OUT / 'phone_years.png'))
+    check(not errs, 'years: no page errors' + ('' if not errs else ': ' + '; '.join(errs[:3])))
+    await ph.close(); await ctx.close()
+
+
 async def main():
     async with async_playwright() as p:
         launch = {'args': ARGS}
@@ -201,6 +273,8 @@ async def main():
             await romanian(b); await b.close(); return
         if os.environ.get('ONLY') == 'layers':
             await layers(b); await b.close(); return
+        if os.environ.get('ONLY') == 'years':
+            await years(b); await b.close(); return
         pg = await ctx.new_page()
         pg.set_default_timeout(120000)  # software WebGL (SwiftShader) can take over 30 s per screenshot on some machines
         errs = []
@@ -703,6 +777,7 @@ async def main():
         check(not errs, 'no page errors' + ('' if not errs else ':\n  ' + '\n  '.join(dict.fromkeys(errs))))
         await romanian(b)
         await layers(b)
+        await years(b)
         await b.close()
 
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '--directory', str(ROOT / 'docs')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -601,6 +601,7 @@ VIEWS.map = class {
     if (e.key === 'Escape' && this.tool === 'measure' && this.draft.length) { this.clearMeasure(); return true; }
     if (e.key === 'Escape' && this.tool) { this.draft = []; this.map?.getSource('ov-draft')?.setData(EMPTY_FC); this.setTool(this.tool); return true; }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { this.undo(); return true; }
+    if ((e.key === '[' || e.key === ']') && this.ybar && !e.metaKey && !e.ctrlKey && !e.altKey) { this.stepYear(e.key === '[' ? -1 : 1); return true; }
     return false;
   }
   /* ----- state ----- */

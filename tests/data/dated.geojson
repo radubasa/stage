@@ -1,0 +1,5 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{"name":"United Principalities","start":1859,"end":1881},"geometry":{"type":"Polygon","coordinates":[[[22.4,44.6],[29.0,44.8],[28.2,48.2],[26.2,48.0],[22.4,44.6]]]}},
+{"type":"Feature","properties":{"name":"Kingdom of Romania","start":"1881-03-26","end":"1947-12-30"},"geometry":{"type":"Polygon","coordinates":[[[22.4,44.6],[29.0,44.8],[28.2,48.2],[22.8,47.6],[22.4,44.6]]]}},
+{"type":"Feature","properties":{"name":"Histria","inhabitedSince":"630 BC","inhabitedUntil":"700"},"geometry":{"type":"Point","coordinates":[28.77,44.55]}},
+{"type":"Feature","properties":{"name":"Bucharest","inhabitedSince":1459},"geometry":{"type":"Point","coordinates":[26.1,44.43]}}]}

@@ -358,7 +358,7 @@ const STR_RO = {
   'Slides work best as a PDF. Files stay in this browser’s library.': 'Diapozitivele merg cel mai bine ca PDF. Fișierele rămân în biblioteca acestui browser.',
   'Previous page': 'Pagina anterioară', 'Next page': 'Pagina următoare',
   /* map layers from files (24-geo.js) */
-  'Map layers from files': 'Straturi de hartă din fișiere', 'Map layers': 'Straturi de hartă', 'Show layer': 'Arată stratul', 'Hide layer': 'Ascunde stratul',
+  'Map layers from files': 'Straturi de hartă din fișiere', '{0} BC': '{0} î.Hr.', 'Previous date ([)': 'Data anterioară ([)', 'Next date (])': 'Data următoare (])', 'Previous date': 'Data anterioară', 'Next date': 'Data următoare', 'Year': 'Anul', 'Map layers with dates: previous / next date': 'Straturi cu date: data anterioară / următoare', 'Map layers': 'Straturi de hartă', 'Show layer': 'Arată stratul', 'Hide layer': 'Ascunde stratul',
   'Layer colour': 'Culoarea stratului', 'Show the whole layer': 'Arată tot stratul', 'Fill opacity': 'Opacitatea umplerii', 'Remove from this map': 'Scoate de pe această hartă',
   'Missing file': 'Fișier lipsă', 'That file is not in this browser’s library': 'Fișierul nu este în biblioteca acestui browser',
   'Show borders, routes or places from a GeoJSON, TopoJSON or KML file.': 'Arată granițe, rute sau locuri dintr-un fișier GeoJSON, TopoJSON sau KML.',
@@ -1269,6 +1269,7 @@ VIEWS.map = class {
     if (e.key === 'Escape' && this.tool === 'measure' && this.draft.length) { this.clearMeasure(); return true; }
     if (e.key === 'Escape' && this.tool) { this.draft = []; this.map?.getSource('ov-draft')?.setData(EMPTY_FC); this.setTool(this.tool); return true; }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { this.undo(); return true; }
+    if ((e.key === '[' || e.key === ']') && this.ybar && !e.metaKey && !e.ctrlKey && !e.altKey) { this.stepYear(e.key === '[' ? -1 : 1); return true; }
     return false;
   }
   /* ----- state ----- */
@@ -1391,7 +1392,13 @@ const GeoFiles = {
   get(id) {
     if (!this.cache.has(id)) this.cache.set(id, (async () => {
       const rec = await FileDB.get(id); if (!rec?.blob) return null;
-      try { const fc = parseGeo(await rec.blob.text()); return fc.features.length ? { fc, bbox: geoBBox(fc), n: fc.features.length, name: rec.name } : null; }
+      try {
+        const fc = parseGeo(await rec.blob.text()); if (!fc.features.length) return null;
+        /* dates: per feature (_y0/_y1) or, failing that, the whole file is one year's snapshot (world_1880.geojson) */
+        const ys = new Set(); fc.features.forEach(f => { const p = f.properties; if (p._y0 != null) ys.add(p._y0); if (p._y1 != null) ys.add(p._y1); });
+        const year = ys.size ? null : fileYear(rec.name);
+        return { fc, bbox: geoBBox(fc), n: fc.features.length, name: rec.name, year, dates: [...ys].sort((a, b) => a - b) };
+      }
       catch (e) { console.warn('layer file', rec.name, e); return null; }
     })().then(r => { if (!r) this.cache.delete(id); return r; }));
     return this.cache.get(id);
@@ -1413,10 +1420,31 @@ function parseGeo(text) {
   const features = (fc.features || []).filter(f => f?.geometry && (f.geometry.coordinates || f.geometry.geometries)).map(f => {
     const p = f.properties && typeof f.properties === 'object' ? f.properties : {};
     const nm = p.name ?? p.NAME ?? p.Name ?? p.title ?? p.label ?? '';
-    return { type: 'Feature', properties: { ...p, _label: typeof nm === 'string' || typeof nm === 'number' ? String(nm).slice(0, 80) : '' }, geometry: f.geometry };
+    const q = { ...p, _label: typeof nm === 'string' || typeof nm === 'number' ? String(nm).slice(0, 80) : '' };
+    const y0 = featYear(p, Y0_KEYS), y1 = featYear(p, Y1_KEYS); if (y0 != null) q._y0 = y0; else delete q._y0; if (y1 != null) q._y1 = y1; else delete q._y1;
+    return { type: 'Feature', properties: q, geometry: f.geometry };
   });
   return { type: 'FeatureCollection', features };
 }
+/* feature dates: the first of these properties that holds a year (a number, "1914", "1914-07-28", "-500", "500 BC") */
+const Y0_KEYS = ['start', 'START', 'Start', 'start_year', 'startYear', 'year_start', 'from', 'FROM', 'begin', 'since', 'inhabitedSince', 'gwsyear'];
+const Y1_KEYS = ['end', 'END', 'End', 'end_year', 'endYear', 'year_end', 'to', 'TO', 'until', 'inhabitedUntil', 'gweyear'];
+function featYear(p, keys) {
+  for (const k of keys) {
+    const v = p[k]; if (v == null || v === '') continue;
+    if (typeof v === 'number') { if (isFinite(v) && Math.abs(v) < 1e6) return Math.round(v); continue; }
+    const m = String(v).trim().match(/^(-?\d{1,6})(?:\s*(BCE?))?(?:-\d\d(?:-\d\d(?:[T ].*)?)?)?$/i);
+    if (m) return m[2] ? -Math.abs(+m[1]) : +m[1];
+  }
+  return null;
+}
+/* a year at the end of a file name: world_1880.geojson → 1880, world_bc300.geojson → -300, map 1500 BC.kml → -1500 */
+function fileYear(name) {
+  const b = String(name || '').replace(/\.[a-z]+$/i, ''), m = b.match(/(?:^|[^a-z0-9])(?:bce?[ _-]?(\d{1,6})|(\d{3,4})(?:[ _-]?(bce?|ad|ce))?)$/i);
+  if (!m) return null;
+  return m[1] ? -+m[1] : /^bc/i.test(m[3] || '') ? -+m[2] : +m[2];
+}
+const fmtYear = y => y < 0 ? tx('{0} BC', -y) : String(y);
 function kmlToFC(text) {
   const doc = new DOMParser().parseFromString(text, 'application/xml'); if (doc.querySelector('parsererror')) throw new Error('bad KML');
   const kids = (n, tag) => [...n.children].filter(c => c.localName === tag);
@@ -1463,10 +1491,15 @@ Object.assign(VIEWS.map.prototype, {
       m.getStyle().layers.forEach(L => { if (L.id.startsWith('ov-L-') && !want.has(L.source)) m.removeLayer(L.id); });
       Object.keys(m.getStyle().sources).forEach(s => { if (s.startsWith('ov-L-') && !want.has(s)) m.removeSource(s); });
     } catch (e) { }
-    for (const l of ls) {
-      const g = await GeoFiles.get(l.fileId); if (tok !== this.lyrTok || !this.styleReady || this.map !== m) return;
-      if (!g) continue;
+    const gs = await Promise.all(ls.map(l => GeoFiles.get(l.fileId))); if (tok !== this.lyrTok || !this.styleReady || this.map !== m) return;
+    const Y = this.layerYear(gs), pick = Y == null ? null : this.snapPick(gs, Y);
+    for (const [i, l] of ls.entries()) {
+      const g = gs[i]; if (!g) continue;
       const s = 'ov-L-' + l.fileId, c = l.c || '#ff9f0a', op = l.opacity ?? LAYER_OPACITY, vis = l.hidden ? 'none' : 'visible';
+      /* a year snapshot that is not the one for this year fades out; dated features outside the year are filtered away */
+      const k = g.year != null && Y != null && g !== pick ? 0 : 1;
+      const when = Y != null && g.dates.length ? [['<=', ['number', ['get', '_y0'], -1e9], Y], ['>=', ['number', ['get', '_y1'], 1e9], Y]] : [];
+      const f = base => !k ? ['literal', false] : when.length ? ['all', base, ...when] : base;
       try {
         if (!m.getSource(s)) m.addSource(s, { type: 'geojson', data: g.fc });
         const before = m.getLayer('ov-area-glow') ? 'ov-area-glow' : undefined, add = o => { if (!m.getLayer(o.id)) m.addLayer(o, before); };
@@ -1474,12 +1507,52 @@ Object.assign(VIEWS.map.prototype, {
         add({ id: s + '-line', type: 'line', source: s, filter: ['!', POINT_T], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 1.2, 6, 2.4] } });
         add({ id: s + '-pt', type: 'circle', source: s, filter: POINT_T, paint: { 'circle-radius': 5, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.5 } });
         add({ id: s + '-lbl', type: 'symbol', source: s, filter: ['!=', ['get', '_label'], ''], layout: { 'text-field': ['get', '_label'], 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], 1, 10.5, 6, 15], 'text-max-width': 8, 'text-offset': ['case', POINT_T, ['literal', [0, 1.1]], ['literal', [0, 0]]], 'text-anchor': ['case', POINT_T, 'top', 'center'] }, paint: { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,.75)', 'text-halo-width': 1.4 } });
+        m.setFilter(s + '-fill', f(POLY_T)); m.setFilter(s + '-line', f(['!', POINT_T])); m.setFilter(s + '-pt', f(POINT_T)); m.setFilter(s + '-lbl', f(['!=', ['get', '_label'], '']));
         m.setPaintProperty(s + '-fill', 'fill-color', c); m.setPaintProperty(s + '-fill', 'fill-opacity', op);
         m.setPaintProperty(s + '-line', 'line-color', c); m.setPaintProperty(s + '-line', 'line-opacity', Math.min(1, .55 + op));
         m.setPaintProperty(s + '-pt', 'circle-color', c);
-        ['fill', 'line', 'pt', 'lbl'].forEach(k => m.setLayoutProperty(`${s}-${k}`, 'visibility', vis));
+        ['fill', 'line', 'pt', 'lbl'].forEach(n => m.setLayoutProperty(`${s}-${n}`, 'visibility', vis));
       } catch (e) { console.warn('layer', e); }
     }
+    this.yearBar(gs);
+  },
+  /* years the slider stops at: snapshot years and feature start/end years of the shown layers */
+  layerStops(gs) {
+    const ys = new Set(); (this.st.layers || []).forEach((l, i) => { const g = gs[i]; if (!g || l.hidden) return; if (g.year != null) ys.add(g.year); g.dates.forEach(y => ys.add(y)); });
+    return [...ys].sort((a, b) => a - b);
+  },
+  /* the year in use: st.year, or none (everything shown) when no shown layer has dates */
+  layerYear(gs) { return this.st.year != null && this.layerStops(gs).length ? this.st.year : null; },
+  /* the snapshot for year Y: the latest shown one at or before it */
+  snapPick(gs, Y) {
+    let best = null; (this.st.layers || []).forEach((l, i) => { const g = gs[i]; if (g && !l.hidden && g.year != null && g.year <= Y && (!best || g.year > best.year)) best = g; });
+    return best;
+  },
+  /* glass bar at the top of the map: the year (stays while presenting) and, as fading chrome, the arrows and the slider */
+  yearBar(gs) {
+    const stops = this.layerStops(gs), Y = this.layerYear(gs);
+    if (!stops.length || Y == null) { this.ybar?.remove(); this.ybar = null; return; }
+    if (!this.ybar) {
+      const b = this.ybar = el(`<div class="ybar"><div class="yb-row"><button class="ib glass chrome" data-y="-1" title="Previous date ([)" aria-label="Previous date">${icon('prev')}</button><b class="yb-y glass" translate="no" aria-live="polite"></b><button class="ib glass chrome" data-y="1" title="Next date (])" aria-label="Next date">${icon('next')}</button></div><input class="chrome" type="range" step="1" title="Year" aria-label="Year"></div>`);
+      const rg = $('input', b);
+      rg.oninput = () => this.setYear(+rg.value, false); rg.onchange = () => this.host.changed();
+      b.addEventListener('click', e => { const d = e.target.closest('[data-y]')?.dataset.y; if (d) this.stepYear(+d); });
+      ['pointerdown', 'mousedown', 'touchstart', 'dblclick', 'wheel'].forEach(t => b.addEventListener(t, e => e.stopPropagation(), { passive: true }));
+      this.host.body.append(b);
+    }
+    const rg = $('input', this.ybar), lo = stops[0], hi = Math.max(stops[stops.length - 1], lo + 1);
+    rg.min = lo; rg.max = hi; if (document.activeElement !== rg) rg.value = Y;
+    $('.yb-y', this.ybar).textContent = fmtYear(Y);
+    $('[data-y="-1"]', this.ybar).disabled = !stops.some(y => y < Y); $('[data-y="1"]', this.ybar).disabled = !stops.some(y => y > Y);
+  },
+  setYear(y, save = true) { if (this.st.year === y) return; this.st.year = y; this.syncLayers(); if (save) this.host.changed(); },
+  /* jump to the previous/next date of the shown layers; false when there is none */
+  async stepYear(d) {
+    const gs = await Promise.all((this.st.layers || []).map(l => GeoFiles.get(l.fileId))), stops = this.layerStops(gs), Y = this.layerYear(gs);
+    if (Y == null) return false;
+    const y = d < 0 ? stops.filter(v => v < Y).pop() : stops.find(v => v > Y);
+    if (y == null) return false;
+    this.setYear(y); return true;
   },
   /* add a library file as a layer (or show it again if it is already here), then frame it */
   async addLayer(fileId) {
@@ -1488,6 +1561,8 @@ Object.assign(VIEWS.map.prototype, {
     const ls = this.st.layers = this.st.layers || [];
     let l = ls.find(x => x.fileId === fileId);
     if (l) delete l.hidden; else { l = { fileId, c: COLORS[(ls.length + 2) % 6], opacity: LAYER_OPACITY }; ls.push(l); }
+    /* a year snapshot moves the slider to its year; dated features start at their earliest date when no year is set */
+    if (g.year != null) this.st.year = g.year; else if (g.dates.length && this.st.year == null) this.st.year = g.dates[0];
     this.syncLayers(); this.host.changed(); this.fitLayer(fileId);
     toast(tx('Added “{0}” to the map', g.name));
   },
@@ -3325,5 +3400,5 @@ async function checkNet() {
 }
 if (IS_PRESENTER) PresenterWin.boot(); else boot();
 
-window.Stage = { App, Topics, I18n, tx, txn, worldFC, bordersFC, goScene, setLayout, stepScene, Palette, Library, Ink, Notes, Presenter, PresenterWin, importLibrary, parseGeo, GeoFiles, Thumbs, Overview, FileDB, Facts, Theme, ESRI_IMG, moveScene, duplicateScene, deleteScene, deleteTopic };
+window.Stage = { App, Topics, I18n, tx, txn, worldFC, bordersFC, goScene, setLayout, stepScene, Palette, Library, Ink, Notes, Presenter, PresenterWin, importLibrary, parseGeo, fileYear, GeoFiles, Thumbs, Overview, FileDB, Facts, Theme, ESRI_IMG, moveScene, duplicateScene, deleteScene, deleteTopic };
 })();
