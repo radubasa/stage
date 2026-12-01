@@ -1,15 +1,16 @@
 # Handoff - 2026-12-01
 
 ## Done this session
-- 76fd23d Test output encoding: `tests/test_web.py` and `tools/session/quiet.py` reconfigure stdout/stderr to UTF-8 (errors='replace'); quiet.py also passes `PYTHONIOENCODING=utf-8 PYTHONUTF8=1` to the child. No env vars needed on Windows any more.
+- df5afff Handout: printing a topic with scenes lacking a thumbnail opens a menu (Make pictures first / Print without them). `Handout.makePics()` closes the Library, visits each such scene with `goScene(i, false)` (now returns `Thumbs.ensure`), shows "Making pictures k of n", stops if the stage moves elsewhere, returns to the original scene and prints. Topics other than the current one print as before (glyph + toast). Romanian strings added.
 
 ## State
-- Tests: `ONLY=handout` 11 PASS and `ONLY=ro` 22 PASS via quiet.py from PowerShell, no env vars; plain `npm test` piped also fine. Full run not repeated (last full: 194 PASS); no app code changed, so no rebuild.
+- Tests: full run 196 PASS, 0 failures (about 21 min on this machine)
 - Uncommitted: this file only
-- Pushed: no (main is 18 commits ahead of origin)
+- Pushed: no (main is 21 commits ahead of origin)
+- Note: `tests/out/handout_print.png` (full-page screen capture with print media) looks odd: page 1's picture area is huge and shows the layout glyph. The PDF check (3 pages) passes; look at `tests/out/handout.pdf` before trusting the PNG.
 
 ## Next sub-step
-Handout: make missing scene thumbnails before printing. In `72-scenes.js` `Handout.print()`, when scenes lack `Thumbs.url`, offer "Make pictures first" (toast action or inline button) that visits each scene in turn (`goScene` + `Thumbs.ensure`, waiting like capture does), returns to the original scene, then prints. Add the Romanian string; extend test `handout()` (`ONLY=handout`) with a scene without a thumbnail that gets one.
+Check `tests/out/handout.pdf` and the PNG oddity above: open the PDF, confirm page 1 shows the blue thumbnail and pages 2-3 the glyph at a sensible size. If the PNG is just a screen-capture artefact, leave it; if the print CSS sizes `.ho-th` wrongly, fix the `@media print` block in `src/shell.html` and re-run `ONLY=handout`.
 
 ## After that
 - Maybe: a small flight badge on scene thumbnails (today the setting shows only on hover)
