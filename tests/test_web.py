@@ -247,9 +247,11 @@ async def years(b):
     check(rs == [-100, True, '1880'], f'years: the year is saved with the scene and the bar leaves with the layers {rs}')
     # presenting: the year stays, the slider fades
     op = await pg.evaluate("""(async () => { const st = document.createElement('style'); st.id = 'notr'; st.textContent = '*{transition:none!important}'; document.head.append(st);
-        document.body.classList.add('idle'); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const c = s => getComputedStyle(document.querySelector(s)).opacity;
+        // read in the same task: with transitions off getComputedStyle is final at once, and no Idle.poke() can clear the class in between
+        document.body.classList.add('idle'); const c = s => getComputedStyle(document.querySelector(s)).opacity;
         return [c('.ybar .yb-y'), c('.ybar input'), c('.ybar .ib')]; })()""")
     check(op == ['1', '0', '0'], f'years: when idle the year stays and the slider hides {op}')
+    await pg.evaluate("document.activeElement?.blur?.(); document.body.classList.add('idle')")
     await pg.screenshot(path=str(OUT / 'map_years_idle.png'))
     await pg.evaluate("document.body.classList.remove('idle'); document.getElementById('notr').remove()")
     # phone: the bar fits
