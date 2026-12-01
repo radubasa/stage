@@ -934,6 +934,8 @@ async def main():
         dk = await pp.evaluate("(() => { const d = document.querySelector('#dock'), r = d.getBoundingClientRect(); return [d.scrollWidth, d.clientWidth, r.left, r.right, Math.min(...[...d.querySelectorAll('button')].filter(b => b.offsetWidth).map(b => b.offsetWidth))]; })()")
         check(dk[0] <= dk[1] and dk[2] >= 0 and dk[3] <= 390 and dk[4] >= 40, f'phone: dock fits the screen, buttons >= 40 px {dk}')
         await pp.evaluate("document.body.classList.remove('idle')"); await pp.wait_for_timeout(400); await pp.screenshot(path=str(OUT / 'phone_dock.png'))
+        nh = await pp.evaluate("(() => { const h = document.querySelector('.note-r > :first-child'); const c = h && h.closest('.pane').querySelector('.ph-pill'); if (!h || !c) return null; return [Math.round(h.getBoundingClientRect().top), Math.round(c.getBoundingClientRect().bottom)]; })()")
+        check(nh and nh[0] >= nh[1], f'phone: note text starts below the header chip {nh}')
         await pp.evaluate('Stage.Topics.open(Stage.App.topics[1].id, 2)'); await pp.wait_for_timeout(3000); await pp.screenshot(path=str(OUT / 'phone_map_text.png'))
         await pp.evaluate('Stage.Topics.open(Stage.App.topics[0].id, 0)'); await pp.wait_for_timeout(1500)
         await pp.evaluate(f"(async () => {{ const v = {mvw}; await v.ready; v.map.jumpTo({{ center: [25, 46], zoom: 3.2, bearing: 0, pitch: 0 }}); }})()"); await pp.wait_for_timeout(800)
