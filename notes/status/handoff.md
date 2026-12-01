@@ -1,33 +1,34 @@
 # Handoff - 2026-12-01
 
 ## Done this session
-- 6e2ea0c Per-scene flight style (prompt 11, roadmap 10)
-  - `72-scenes.js`: `FLY_NAMES`, `setSceneFly(i, v)` (normal = no value), `flyMenu()`; Library scene card has a Flight button (`fly` icon in `IP`, `.on` when not normal) with Slow / Normal / Cut.
-  - `goScene` passes `fly: sc.fly` to `PaneHost.set`; map `apply()` uses `FLY.slow|normal` (`20-map.js`) or `jumpTo` for cut. `captureScene(true)` keeps `fly`.
-  - Romanian strings, README, CLAUDE.md, decisions.md; `setSceneFly` on `window.Stage`.
-  - Test `flight()` (`ONLY=flight`, ~30 s, 8 checks), screen `lib_flight.png`.
+- 30b0bb3 Handout export (prompt 12, roadmap 11)
+  - `72-scenes.js`: `Handout.build(t)` fills `#handout` (one `.ho-p` per scene: header topic + "Scene i of n", thumbnail from `Thumbs.url` or a light `sceneGlyph` placeholder, name, notes as text); `Handout.print()` adds `body.printing`, calls `window.print()`, clears on `afterprint`; toast for empty topic and for scenes without a picture.
+  - Library scenes header: printer button (`print` icon in `IP`) next to the overview button (`.h-acts`); palette action "Export handout".
+  - Shell: `@media print` block (only `#handout` prints, page break per scene, `@page` margin 14mm).
+  - Romanian strings, README, CLAUDE.md, decisions.md; `Handout` on `window.Stage`.
+  - Test `handout()` (`ONLY=handout`, ~30 s, 11 checks incl. a 3-page `page.pdf`), outputs `handout_print.png`, `handout.pdf`.
 
 ## State
-- Tests: 183 PASS, 0 failures (full run ~17 min)
+- Tests: 194 PASS, 0 failures (full run ~18 min)
 - Run tests with `PYTHONIOENCODING=utf-8 PYTHONUTF8=1` on this machine (cp1252 console crash otherwise).
 - Uncommitted: this file only
-- Pushed: no (main is 15 commits ahead of origin)
+- Pushed: no (main is 17 commits ahead of origin)
 
 ## Next sub-step
-Prompt 12 in notes/prompts.md: handout export (roadmap 11) - Library "Export handout" for a topic: print view, one page per scene (thumbnail, name, notes), browser print-to-PDF, no new library.
+Fix the test output encoding so the env vars above are not needed: force UTF-8 stdout in `tests/test_web.py` (`sys.stdout.reconfigure(encoding='utf-8')`) and in `tools/session/quiet.py` when reading the child output. Check: `node tools/py.js tools/session/quiet.py -- npm test` with `ONLY=handout` and no env vars on Windows.
 
 ## After that
+- Handout: make missing scene thumbnails before printing (visit scenes off-screen or offer "Make pictures first")
 - Maybe: a small flight badge on scene thumbnails (today the setting shows only on hover)
 - Maybe: "follow on entry" per route (saved), like Draw on entry
-- Fix quiet.py/test output encoding (UTF-8 stdout in tests/test_web.py or quiet.py)
 - Layers: click/hover on layer features (name card), undo for layer edits, reorder layers; cross-fade between year files
 - Maybe: Romanian sample topics on first run when ui=ro
 - Small: fact card GDP wording in ro; lift the fact card above the attribution chip; phone dock 93 px wider than its box
-- Maybe: MapLibre stack-overflow flake
+- Roadmap "Later": timeline board, whiteboard pages / PNG export, search inside scenes, sync, desktop updates
 
 ## Open questions for the owner
-- Wording check: "scene" = "scenă", the stage area = "ecran", no topic = "Mod liber". OK?
+- Try the handout on the real machine: Edge "Save as PDF" and the Windows app's print dialog (Electron `window.print()` untested on Windows).
+- Wording check: "scene" = "scenă", the stage area = "ecran", no topic = "Mod liber", handout = "material". OK?
 - Default appearance Automatic makes the note light on a light Windows. Keep, or default to Dark?
 - Should `.gitattributes` force LF for `src/`, `build/` and `docs/`?
-- Follow speed: 8-24 s per route (2.5 ms per km). Too fast or slow on the TV?
-- Slow flight is speed .3 (up to 14 s), normal .7 (up to 6.5 s). Right feel on the TV?
+- Follow speed (8-24 s per route) and slow/normal flight feel on the TV?
