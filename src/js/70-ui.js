@@ -24,7 +24,7 @@ function goScene(i, animate = true) {
   relayout();
   (sc.panes || []).slice(0, 3).forEach((ps, k) => App.panes[k].set(ps, { animate, fly: sc.fly }));
   App.panes.forEach(p => p.refresh()); Dock.sync(); Library.render(); Overview.render(); saveLive();
-  Thumbs.ensure(sc.id);
+  return Thumbs.ensure(sc.id);
 }
 function stepScene(d) {
   const t = Topics.cur();
@@ -249,7 +249,7 @@ const Library = {
       if (performance.now() - (this.dragEnd || 0) < 400) return; /* the click that ends a drag */
       if (a === 'close') return this.toggle(false);
       if (a === 'overview') return Overview.open();
-      if (a === 'handout') return Handout.print();
+      if (a === 'handout') return Handout.print(undefined, b);
       if (a === 'newTopic') { const t = Topics.create('New topic'); App.topicId = t.id; App.sceneIdx = -1; this.editing = t.id; Dock.sync(); return this.render(); }
       if (a === 'capture') return captureScene(false); if (a === 'update') return captureScene(true);
       if (a === 'addFiles') return pickFiles(); if (a === 'export') return exportLibrary();

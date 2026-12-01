@@ -452,7 +452,10 @@ const STR_RO = {
   'One page per scene with its picture and notes; print or save as PDF': 'O pagină pe scenă, cu imaginea și notițele ei; de tipărit sau salvat ca PDF',
   'Open a topic first': 'Deschide mai întâi un subiect', 'This topic has no scenes yet': 'Subiectul acesta nu are încă scene', 'Printing is blocked here': 'Tipărirea este blocată aici',
   '1 scene has no picture yet; show it once to make one': 'O scenă nu are încă imagine; arat-o o dată ca să se facă',
-  '{0} scenes have no picture yet; show them once to make one': '{0} scene nu au încă imagine; arată-le o dată ca să se facă'
+  '{0} scenes have no picture yet; show them once to make one': '{0} scene nu au încă imagine; arată-le o dată ca să se facă',
+  '1 scene has no picture yet': 'O scenă nu are încă imagine', '{0} scenes have no picture yet': '{0} scene nu au încă imagine',
+  'Make pictures first': 'Fă mai întâi imaginile', 'Print without them': 'Tipărește fără ele', 'Making pictures {0} of {1}': 'Se fac imaginile: {0} din {1}',
+  'Stopped making pictures': 'Facerea imaginilor s-a oprit', 'Pictures ready': 'Imaginile sunt gata'
 };
 
 /* 10-layout.js */
@@ -2555,7 +2558,7 @@ function goScene(i, animate = true) {
   relayout();
   (sc.panes || []).slice(0, 3).forEach((ps, k) => App.panes[k].set(ps, { animate, fly: sc.fly }));
   App.panes.forEach(p => p.refresh()); Dock.sync(); Library.render(); Overview.render(); saveLive();
-  Thumbs.ensure(sc.id);
+  return Thumbs.ensure(sc.id);
 }
 function stepScene(d) {
   const t = Topics.cur();
@@ -2780,7 +2783,7 @@ const Library = {
       if (performance.now() - (this.dragEnd || 0) < 400) return; /* the click that ends a drag */
       if (a === 'close') return this.toggle(false);
       if (a === 'overview') return Overview.open();
-      if (a === 'handout') return Handout.print();
+      if (a === 'handout') return Handout.print(undefined, b);
       if (a === 'newTopic') { const t = Topics.create('New topic'); App.topicId = t.id; App.sceneIdx = -1; this.editing = t.id; Dock.sync(); return this.render(); }
       if (a === 'capture') return captureScene(false); if (a === 'update') return captureScene(true);
       if (a === 'addFiles') return pickFiles(); if (a === 'export') return exportLibrary();
@@ -3187,15 +3190,38 @@ const Handout = {
     await Promise.all($$('img', h).map(i => i.decode().catch(() => { })));
     return h;
   },
-  async print(t = Topics.cur()) {
+  /* scenes without a picture: offer to visit them first (current topic only), else print with layout glyphs */
+  async print(t = Topics.cur(), anchor, force) {
     if (!t) return toast('Open a topic first');
     if (!t.scenes.length) return toast('This topic has no scenes yet');
+    if (this.busy) return;
+    await Promise.all(t.scenes.map(s => Thumbs.url(s.id)));
+    const miss = t.scenes.filter(s => !Thumbs.urls.has(s.id)).length;
+    if (miss && !force && t === Topics.cur()) {
+      const at = anchor || [$('#lib [data-a=handout]'), $('#dock')].find(n => n?.offsetParent);
+      if (at) return Menu.open(at, [{ label: txn(miss, '1 scene has no picture yet', '{0} scenes have no picture yet') }, { id: 'make', text: 'Make pictures first', icon: 'print' }, { id: 'print', text: 'Print without them' }],
+        id => id === 'make' ? this.makePics(t) : this.print(t, null, true));
+    }
     await this.build(t);
     const done = () => { document.body.classList.remove('printing'); $('#handout')?.replaceChildren(); window.removeEventListener('afterprint', done); };
     document.body.classList.add('printing'); window.addEventListener('afterprint', done);
-    const miss = t.scenes.filter(s => !Thumbs.urls.has(s.id)).length;
-    if (miss) toast(txn(miss, '1 scene has no picture yet; show it once to make one', '{0} scenes have no picture yet; show them once to make one'));
+    if (miss && !force) toast(txn(miss, '1 scene has no picture yet; show it once to make one', '{0} scenes have no picture yet; show them once to make one'));
     try { window.print(); } catch (e) { done(); toast('Printing is blocked here'); }
+  },
+  /* show each scene without a picture (no flights), wait for its thumbnail, come back, then print */
+  async makePics(t) {
+    const back = App.sceneIdx, todo = t.scenes.map((s, i) => Thumbs.urls.has(s.id) ? -1 : i).filter(i => i >= 0);
+    this.busy = true; Library.toggle(false); let k = 0, ok = true;
+    try {
+      for (const i of todo) {
+        toast(tx('Making pictures {0} of {1}', ++k, todo.length), 60000);
+        await goScene(i, false);
+        if (Topics.cur() !== t || App.sceneIdx !== i) { ok = false; break; }
+      }
+    } finally { this.busy = false; }
+    if (!ok) return toast('Stopped making pictures');
+    goScene(back < 0 ? 0 : back, false); toast('Pictures ready', 1200);
+    return this.print(t, null, true);
   }
 };
 

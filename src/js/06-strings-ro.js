@@ -191,5 +191,8 @@ const STR_RO = {
   'One page per scene with its picture and notes; print or save as PDF': 'O pagină pe scenă, cu imaginea și notițele ei; de tipărit sau salvat ca PDF',
   'Open a topic first': 'Deschide mai întâi un subiect', 'This topic has no scenes yet': 'Subiectul acesta nu are încă scene', 'Printing is blocked here': 'Tipărirea este blocată aici',
   '1 scene has no picture yet; show it once to make one': 'O scenă nu are încă imagine; arat-o o dată ca să se facă',
-  '{0} scenes have no picture yet; show them once to make one': '{0} scene nu au încă imagine; arată-le o dată ca să se facă'
+  '{0} scenes have no picture yet; show them once to make one': '{0} scene nu au încă imagine; arată-le o dată ca să se facă',
+  '1 scene has no picture yet': 'O scenă nu are încă imagine', '{0} scenes have no picture yet': '{0} scene nu au încă imagine',
+  'Make pictures first': 'Fă mai întâi imaginile', 'Print without them': 'Tipărește fără ele', 'Making pictures {0} of {1}': 'Se fac imaginile: {0} din {1}',
+  'Stopped making pictures': 'Facerea imaginilor s-a oprit', 'Pictures ready': 'Imaginile sunt gata'
 };

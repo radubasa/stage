@@ -322,7 +322,10 @@ async def handout(b):
     await pg.wait_for_timeout(1200)
     await pg.keyboard.press('b'); await pg.wait_for_timeout(500)
     check(await pg.evaluate("!!document.querySelector('#lib [data-a=handout]')?.title"), 'handout: the Library scenes header has an Export handout button')
-    await pg.click('#lib [data-a=handout]'); await pg.wait_for_timeout(600)
+    await pg.click('#lib [data-a=handout]'); await pg.wait_for_timeout(400)
+    mi = await pg.evaluate("[...document.querySelectorAll('.menu .lbl, .menu .mi span')].map(s => s.textContent)")
+    check(mi == ['2 scenes have no picture yet', 'Make pictures first', 'Print without them'] and await pg.evaluate("window._printed === 0"), f'handout: scenes without a picture get a choice before printing {mi}')
+    await pg.click('.menu .mi:nth-of-type(2)'); await pg.wait_for_timeout(600)
     r = await pg.evaluate("""(() => { const h = document.querySelector('#handout'), ps = [...h.querySelectorAll('.ho-p')];
         return { printed: window._printed, cls: document.body.classList.contains('printing'), n: ps.length,
           names: ps.map(p => p.querySelector('h2').textContent), heads: ps.map(p => p.querySelector('header').textContent),
@@ -342,9 +345,19 @@ async def handout(b):
     await pg.emulate_media(media='screen')
     await pg.evaluate("dispatchEvent(new Event('afterprint'))"); await pg.wait_for_timeout(200)
     check(await pg.evaluate("!document.body.classList.contains('printing') && !document.querySelector('#handout').children.length"), 'handout: after printing the view is cleared')
+    # Make pictures first: visits the scenes without one, comes back, then prints with every picture
+    await pg.evaluate("Stage.goScene(1, false)"); await pg.wait_for_timeout(300)
+    await pg.evaluate("Stage.Thumbs.del(['sho1', 'sho2'])"); await pg.wait_for_timeout(200)
+    await pg.evaluate("Stage.Library.toggle(true)"); await pg.wait_for_timeout(400)
+    await pg.click('#lib [data-a=handout]'); await pg.wait_for_timeout(400)
+    await pg.click('.menu .mi:nth-of-type(1)')
+    await pg.wait_for_function("window._printed === 2", timeout=30000)
+    r = await pg.evaluate("({ imgs: [...document.querySelectorAll('#handout .ho-p')].map(p => !!p.querySelector('img')), idx: Stage.App.sceneIdx, lib: document.querySelector('#lib').classList.contains('open') })")
+    check(r['imgs'] == [True, True, True] and r['idx'] == 1, f'handout: Make pictures first fills every picture and returns to the scene you were on {r}')
+    await pg.evaluate("dispatchEvent(new Event('afterprint'))"); await pg.wait_for_timeout(200)
     # a topic without scenes says so instead of printing
     await pg.evaluate("Stage.App.topics.unshift({id: 'tho0', name: 'Empty', scenes: []}); Stage.Handout.print(Stage.App.topics[0])"); await pg.wait_for_timeout(300)
-    check(await pg.evaluate("window._printed === 1 && document.querySelector('#toast').textContent.includes('no scenes')"), 'handout: an empty topic shows a note and does not print')
+    check(await pg.evaluate("window._printed === 2 && document.querySelector('#toast').textContent.includes('no scenes')"), 'handout: an empty topic shows a note and does not print')
     check(not errs, 'handout: no page errors' + ('' if not errs else ': ' + '; '.join(errs[:3])))
     await ctx.close()
 
