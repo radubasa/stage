@@ -1,18 +1,17 @@
 # Handoff - 2026-12-01
 
 ## Done this session
-- 3f07b33 Handout: the placeholder class was `.ph`, which also matches the panel header rule (`.ph{position:absolute;top:10px...}`, shell line 59), so glyph cards for scenes without a picture were stacked over page 1 and pages 2-3 had none. Renamed to `ho-ph`; new test checks each picture sits between its page's header and name. `tests/out/handout.pdf` checked: page 1 thumbnail, pages 2-3 glyph card, all in place.
+- 3586a1a Tests: the idle-year check now adds `body.idle` and reads the opacities in the same task (transitions are off, so getComputedStyle is final). Before, it waited two frames, and in the long run `Idle.poke()` cleared the class in between, giving ['1','1','1']. The idle screenshot blurs and re-adds `idle` first; `tests/out/map_years_idle.png` now shows only the year.
 
 ## State
-- Tests: full run 196 PASS, 1 failure: `years: when idle the year stays and the slider hides ['1','1','1']` - flaky, `ONLY=years` passes (13 PASS). The check adds `body.idle` by hand; in the long run something (idle timer / pointer activity) likely removes it before the opacities are read.
+- Tests: full run 197 PASS, 0 failures (before the screenshot-only tweak; `ONLY=years` 13 PASS after it)
 - Uncommitted: this file only
-- Pushed: no (main is 22 commits ahead of origin)
+- Pushed: no (main is 4 commits ahead of origin)
 
 ## Next sub-step
-Make the idle-year check robust: in `tests/test_web.py` around line 249, stop the idle class from being cleared during the read (e.g. read opacities in the same frame after re-adding `idle`, or call the app's own idle setter if one exists - grep `classList.*idle` in `src/js`). Confirm with `ONLY=years` and then a full run.
+Flight badge on scene thumbnails: in the Library scene grid (`72-scenes.js`, scene card), show a small glass badge (icon only, with `title`) when `scene.fly` is `slow` or `cut`; today it shows only on hover. Add the Romanian strings to `06-strings-ro.js`. Check: new test in `tests/test_web.py` (flight section) that a slow scene's card has the badge and a normal one doesn't; look at the Library screenshot.
 
 ## After that
-- Maybe: a small flight badge on scene thumbnails (today the setting shows only on hover)
 - Maybe: "follow on entry" per route (saved), like Draw on entry
 - Layers: click/hover on layer features (name card), undo for layer edits, reorder layers; cross-fade between year files
 - Maybe: Romanian sample topics on first run when ui=ro
