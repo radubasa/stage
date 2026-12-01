@@ -1,26 +1,28 @@
 # Handoff - 2026-12-01
 
 ## Done this session
-- d1dd07d Map layers from files (prompt 8, step 1)
-  - New `src/js/24-geo.js`: `parseGeo` (GeoJSON, TopoJSON, KML incl. MultiGeometry), `GeoFiles.get(id)` cache, map methods `syncLayers`, `addLayer`, `fitLayer`, `layerPanel`.
-  - `st.layers = [{fileId, c, opacity, hidden?}]`; source `ov-L-<file id>` + fill/line/pt/lbl layers under `ov-area-glow`, re-added on every style load and in `apply()`.
-  - Toolbar button (folded-map icon `mapl`) opens a panel: show/hide, colour, fill opacity, remove, add from library or a new file. Built on new `Menu.show(anchor, node)`.
-  - A `.json` that is GeoJSON/TopoJSON is stored as a layer file, not imported as topics. `fileKind` = `geo`; `App.openFile`/drop send geo files to a map (`App.addLayer`); file panel shows "Show on a map".
-  - Romanian strings added; ro test also checks the layer panel.
-  - Test `layers()` (`ONLY=layers`, ~1 min, 12 checks) with fixtures in `tests/data/`; screens `map_layers.png`, `map_layers_panel.png`, `phone_layers.png`.
+- 41b974f Year slider for map layers (prompt 9, roadmap 8 step 2)
+  - `24-geo.js`: `featYear` reads start/end-like properties into `_y0`/`_y1`; `fileYear` reads a year from the file name (`world_1880`, `world_bc300`).
+  - `syncLayers` filters dated features by `st.year` and shows only the latest year file at or before it (`snapPick`; others get a `['literal', false]` filter).
+  - `yearBar()`: glass year + arrows + slider at the top of the map; the year stays when idle; `[` `]` step through `layerStops` (map `key()`).
+  - Adding a year file moves to its year; dated features start at their earliest date.
+  - historical-basemaps checked: GPL-3.0, one GeoJSON per year, no feature dates. Recorded in README and CLAUDE.md as suggested, not bundled or fetched.
+  - Test `years()` (`ONLY=years`, ~2 min, 13 checks), fixtures `tests/data/world_1880.geojson`, `world_1920.geojson`, `dated.geojson`; screens `map_years.png`, `map_years_idle.png`, `phone_years.png`.
 
 ## State
-- Tests: 151 PASS, 0 failures (full run ~14 min)
-- Uncommitted: none (this file after commit)
-- Pushed: no (main is 9 commits ahead of origin)
+- Tests: 164 PASS, 0 failures (full run ~15 min)
+- Run tests with `PYTHONIOENCODING=utf-8 PYTHONUTF8=1` on this machine: without it, test_web.py crashes printing a Romanian character (cp1252 console) after the first ro check.
+- Uncommitted: none (this file and decisions.md after commit)
+- Pushed: no (main is 11 commits ahead of origin)
 
 ## Next sub-step
-Prompt 9 in notes/prompts.md: year slider for map layers. First VERIFY the historical-basemaps (aourednik) licence (recalled as GPL-3.0) and data shape (recalled as one GeoJSON per year snapshot, e.g. `world_1880.geojson`, props NAME, SUBJECTO, PARTOF, BORDERPRECISION, not per-feature dates). So the slider likely needs both: a layer group of several year files (show the latest file <= year) and a filter for features with start/end properties (`['<=', ['get','start'], year]`). Record source + licence in README and CLAUDE.md before using any data. Save the year in `st`. Test with small fixtures in tests/data/.
+Prompt 10 in notes/prompts.md: "Follow" on a map route (camera travels along it). Roadmap item 9.
 
 ## After that
-- Layers: click/hover on layer features (name card), undo for layer edits, reorder layers
+- Fix quiet.py/test output encoding (set UTF-8 stdout in tests/test_web.py or quiet.py)
+- Layers: click/hover on layer features (name card), undo for layer edits, reorder layers; cross-fade between year files
 - Maybe: Romanian sample topics on first run when ui=ro
-- Small: fact card GDP wording in ro; fix quiet.py (encoding, background); lift the fact card above the attribution chip; phone dock 93 px wider than its box
+- Small: fact card GDP wording in ro; lift the fact card above the attribution chip; phone dock 93 px wider than its box
 - Maybe: MapLibre stack-overflow flake; arrows/dash toggle on an existing route
 
 ## Open questions for the owner

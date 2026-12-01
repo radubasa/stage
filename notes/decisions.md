@@ -25,3 +25,4 @@ Don't re-open these unless the owner asks. One line each: date - decision - why.
 - 2026-12-01 - Esri imagery uses `?blankTile=false` so missing high-zoom tiles 404 and MapLibre overzooms the parent, instead of showing Esri's grey "Map data not yet available" tile.
 - 2026-12-01 - UI translation works by exact-match English keys + a MutationObserver (not by wrapping every string); values via tx(); switching language reloads the page.
 - 2026-12-01 - Map layers from files keep the file in FileDB and store only `{fileId, c, opacity, hidden}` in the scene (no GeoJSON copied into topics); a GeoJSON `.json` is a layer file, not a topics import.
+- 2026-12-01 - Historical borders: historical-basemaps (GPL-3.0) is only suggested in README; Stage never bundles or fetches it, users load the year files themselves. Year files (name ends in a year) form one series per map: the latest at or before `st.year` shows.
