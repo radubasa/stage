@@ -21,7 +21,7 @@ Make the idle-year check robust: in `tests/test_web.py` around line 249, stop th
 
 ## Open questions for the owner
 - Try the handout on the real machine: Edge "Save as PDF" and the Windows app's print dialog (Electron `window.print()` untested on Windows).
-- Wording check: "scene" = "scena", the stage area = "ecran", no topic = "Mod liber", handout = "material". OK?
+- Wording check: "scene" = "scenă", the stage area = "ecran", no topic = "Mod liber", handout = "material". OK?
 - Default appearance Automatic makes the note light on a light Windows. Keep, or default to Dark?
 - Should `.gitattributes` force LF for `src/`, `build/` and `docs/`?
 - Follow speed (8-24 s per route) and slow/normal flight feel on the TV?
