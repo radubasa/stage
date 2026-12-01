@@ -53,6 +53,12 @@ async def main():
                 await pg.mouse.move(800, 420 + s); await pg.wait_for_timeout(150)
                 await pg.screenshot(path=str(OUT / f'scene_{t}_{s}.png'))
 
+        # world data is planar: no ring jumps across the date line (Russia's band round the Arctic), Antarctica closes along the South Pole
+        geo = await pg.evaluate("""(() => { let jumps = 0, south = 90; for (const f of Stage.worldFC().features) { const g = f.geometry; if (!g) continue;
+            for (const p of (g.type === 'Polygon' ? [g.coordinates] : g.coordinates)) for (const r of p) r.forEach((c, i) => { if (i && Math.abs(c[0] - r[i - 1][0]) > 180 && Math.abs(c[1]) < 90) jumps++; if (f.properties.name === 'Antarctica') south = Math.min(south, c[1]); }); }
+            const bj = Stage.bordersFC().geometry.coordinates.reduce((n, l) => n + l.filter((c, i) => i && (Math.abs(c[0] - l[i - 1][0]) > 180 || Math.abs(c[1]) > 89.9)).length, 0);
+            return { jumps, south, bj }; })()""")
+        check(geo['jumps'] == 0 and geo['south'] == -90 and geo['bj'] == 0, f'world rings and borders are planar, Antarctica reaches the pole ({geo})')
         # map: a scene that changes style and layout while the camera flies keeps pins on the map (MapLibre swaps its camera on style load)
         await pg.evaluate('Stage.Topics.open(Stage.App.topics[0].id, 0)'); await pg.wait_for_timeout(2500)
         await pg.evaluate('Stage.goScene(2)'); await pg.wait_for_timeout(1000)

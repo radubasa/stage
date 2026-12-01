@@ -9,8 +9,46 @@ let SAT_FALLBACK = false;
 const EMPTY_FC = { type: 'FeatureCollection', features: [] };
 let _world = null;
 function worldFC() {
-  if (!_world) { try { _world = topojson.feature(WORLD_TOPO, WORLD_TOPO.objects.countries); } catch (e) { _world = EMPTY_FC; } }
+  if (!_world) { try { _world = planarWorld(topojson.feature(WORLD_TOPO, WORLD_TOPO.objects.countries)); } catch (e) { _world = EMPTY_FC; } }
   return _world;
+}
+/* world-atlas is spherical (made for d3): rings cross the date line (Russia, Fiji) and Antarctica is a ring
+   around the pole with its coast as a "hole". MapLibre is planar, so: unwrap longitudes to be continuous
+   (geojson-vt wraps anything past ±180) and close rings that circle a pole along that pole. */
+const POLAR = 89.9;
+function unwrapLine(r) { let off = 0; return r.map((c, i) => { if (i) { const d = c[0] + off - (r[i - 1][0] + off); if (d > 180) off -= 360; else if (d < -180) off += 360; } return [c[0] + off, c[1]]; }); }
+function planarRing(r) {
+  const u = unwrapLine(r), a = u[0], b = u[u.length - 1];
+  if (Math.abs(b[0] - a[0]) < 180) return u;                       // ordinary ring
+  const pole = u.reduce((s, c) => s + c[1], 0) < 0 ? -90 : 90;       // circles a pole: close along it
+  return [...u.slice(0, -1), [b[0], b[1]], [b[0], pole], [a[0], pole], a];
+}
+function planarWorld(fc) {
+  fc.features.forEach(f => {
+    const g = f.geometry; if (!g) return;
+    const polys = (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).flatMap(p =>
+      p[0].every(c => Math.abs(c[1]) > POLAR) ? p.slice(1).map(h => [planarRing(h)])   // pole ring with the coast as a hole
+        : [p.map(planarRing)]);
+    f.geometry = polys.length === 1 ? { type: 'Polygon', coordinates: polys[0] } : { type: 'MultiPolygon', coordinates: polys };
+  });
+  return fc;
+}
+/* ocean north of 84°N: past zoom 5.6 the background turns land-coloured and vector tiles stop at 85°N (no land up there) */
+const ARCTIC = { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-180, 84], [180, 84], [180, 90], [-180, 90], [-180, 84]]] } };
+/* borders as a mesh of shared arcs: each border drawn once, no lines along the pole closures */
+let _borders = null;
+function bordersFC() {
+  if (!_borders) {
+    try {
+      const lines = [];
+      topojson.mesh(WORLD_TOPO, WORLD_TOPO.objects.countries).coordinates.forEach(l => {
+        let cur = []; l.forEach(c => { if (Math.abs(c[1]) > POLAR) { if (cur.length > 1) lines.push(cur); cur = []; } else cur.push(c); });
+        if (cur.length > 1) lines.push(cur);
+      });
+      _borders = { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines.map(unwrapLine) } };
+    } catch (e) { _borders = EMPTY_FC; }
+  }
+  return _borders;
 }
 const MAP_STYLES = {
   atlas: { name: 'Atlas', ocean: '#a8cbe7', land: '#f5f1e8', border: '#aaa192', label: '#4a443b', halo: 'rgba(255,255,255,.88)', grat: 'rgba(255,255,255,.5)', road: '#ffffff' },
@@ -49,13 +87,14 @@ function baseStyle(kind, labels, proj = 'globe') {
   const places = net && labels ? [place('omt-village', 'village', 10, 12), place('omt-town', 'town', 7.5, ['interpolate', ['linear'], ['zoom'], 8, 11, 12, 14]), place('omt-city', 'city', 5, ['interpolate', ['linear'], ['zoom'], 5, 11, 10, 17])] : [];
   return {
     version: 8, glyphs: GLYPHS, projection, sky: SKY,
-    sources: { 'ov-world': { type: 'geojson', data: worldFC(), promoteId: 'code', attribution: 'Natural Earth' }, grat: { type: 'geojson', data: GRATICULE }, labels: { type: 'geojson', data: WORLD_LABELS }, ...(net ? { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } } : {}) },
+    sources: { 'ov-world': { type: 'geojson', data: worldFC(), promoteId: 'code', attribution: 'Natural Earth' }, grat: { type: 'geojson', data: GRATICULE }, 'ov-borders': { type: 'geojson', data: bordersFC() }, arctic: { type: 'geojson', data: ARCTIC }, labels: { type: 'geojson', data: WORLD_LABELS }, ...(net ? { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } } : {}) },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': net ? ['interpolate', ['linear'], ['zoom'], 4.6, s.ocean, 5.6, s.land] : s.ocean } },
+      { id: 'arctic', type: 'fill', source: 'arctic', paint: { 'fill-color': s.ocean } },
       { id: 'grat', type: 'line', source: 'grat', paint: { 'line-color': s.grat, 'line-opacity': net ? zout : 1, 'line-width': ['case', ['==', ['get', 'eq'], 1], 1.2, .6] } },
       { id: 'land', type: 'fill', source: 'ov-world', paint: { 'fill-color': s.land, 'fill-opacity': net ? zout : 1 } },
       ...detail,
-      { id: 'borders', type: 'line', source: 'ov-world', paint: { 'line-color': s.border, 'line-opacity': net ? zout : 1, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, .45, 5, 1.2, 8, 2] } },
+      { id: 'borders', type: 'line', source: 'ov-borders', paint: { 'line-color': s.border, 'line-opacity': net ? zout : 1, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, .45, 5, 1.2, 8, 2] } },
       ...places,
       ...(labels ? [{
         id: 'clabels', type: 'symbol', source: 'labels',
