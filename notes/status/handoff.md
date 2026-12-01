@@ -1,15 +1,15 @@
 # Handoff - 2026-12-01
 
 ## Done this session
-- a88367e Phone: dock fits the screen. Cause: `#lays` had an inline `display:flex` that beat `#dock .opt{display:none}`; moved to a CSS rule. Dock now 337 px at 390/360 px wide, buttons 44 px. Test `phone: dock fits the screen` + screenshot `tests/out/phone_dock.png` (dock not idle).
+- 8e559a8 Phone: note text starts below the header chip. `.note` top padding is `max(58px, 7%)` (no change on wide TV panels), `align-items:safe center` so overflow goes down, not up, and `.note-r` scrolls (hidden scrollbar) instead of clipping when even the smallest font size doesn't fit. Wiki and search already had 64 px top padding. Test `phone: note text starts below the header chip`.
 
 ## State
-- Tests: full run 201 PASS, 0 failures (~14 min)
+- Tests: full run 202 PASS, 0 failures (~14 min)
 - Uncommitted: this file only
-- Pushed: no (main is 3 commits ahead of origin)
+- Pushed: no (main is 4 commits ahead of origin)
 
 ## Next sub-step
-Phone: when controls show, the panel header chip (`.ph` title pill + zoom button) covers the first lines of a paper panel (note heading hidden in `tests/out/phone_dock.png`). Give paper views (note, wiki, search) enough top padding under the header on narrow panels (shell CSS, container query or `@media (max-width:600px)`), without a gap on the TV. Check: phone test that the note's first heading top is below the header chip's bottom; look at phone and TV screenshots.
+Phone: the bottom of a note in the lower panel runs under the dock and the Edit button (`tests/out/phone_dock.png`, the "Choke point" line). Give `.note` a bottom padding that clears the dock when the panel is lifted: `max(7%, calc(var(--tbb,10px) + 8px))` or similar in `src/shell.html`, so `fit()` in `src/js/60-note-web.js` sizes the text to the visible area. Check: phone test that the note's last child bottom is above the dock top (when the dock is not idle); look at `phone_dock.png` and the TV note screenshots (`notes.png`, `light_note.png`) for unwanted gaps.
 
 ## After that
 - Maybe: "follow on entry" per route (saved), like Draw on entry
