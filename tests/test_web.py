@@ -261,6 +261,65 @@ async def years(b):
     await ph.close(); await ctx.close()
 
 
+async def follow(b):
+    """Follow on a route: right-click a route for its menu; the camera travels from start to end, turning with it; Esc or a drag stops it"""
+    ctx = await b.new_context(viewport={'width': 1600, 'height': 900}); await ctx.route('**/*', route); ctx.set_default_timeout(120000)
+    pg = await ctx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append(f'PAGEERROR {e}'))
+    await pg.goto(URL); await pg.wait_for_timeout(3000)
+    mvw = "Stage.App.panes.find(h => h.view && h.view.map).view"
+    # Port Said -> Suez -> Bab-el-Mandeb: heads south-east
+    await pg.evaluate("""Stage.setLayout('one'); Stage.App.panes[0].set({type: 'map', proj: 'flat', routes: [{pts: [[32.3, 31.3], [32.55, 29.9], [43.4, 12.6]], c: '#ff9f0a'}],
+        cam: {center: [37, 22], zoom: 4, bearing: 0, pitch: 0}}); Stage.App.panes[0].changed()"""); await pg.wait_for_timeout(1500); await pg.evaluate(IDLE)
+    # a point on the leg Suez -> Bab-el-Mandeb, found on the drawn line itself
+    xy = await pg.evaluate(f"""(() => {{ const v = {mvw}, m = v.map, r = m.getContainer().getBoundingClientRect(), co = Stage.densify(v.st.routes[0].pts), q = co[Math.floor(co.length * .6)], p = m.project(q); return [r.left + p.x, r.top + p.y]; }})()""")
+    await pg.mouse.click(xy[0], xy[1], button='right'); await pg.wait_for_timeout(300)
+    mi = await pg.evaluate("[...document.querySelectorAll('.menu .mi span:not(.k)')].map(s => s.textContent)")
+    check(mi[:1] == ['Follow route'] and 'Delete route' in mi, f'follow: right-click on a route opens its menu {mi}')
+    await pg.keyboard.press('Escape'); await pg.mouse.click(1500, 80); await pg.wait_for_timeout(200)
+    await pg.mouse.click(400, 150, button='right'); await pg.wait_for_timeout(300)
+    check(not await pg.evaluate("!!document.querySelector('.menu .mi')"), 'follow: right-click away from routes opens no menu')
+    # follow: approach flight, then the camera walks the line; bearing turns towards the south-east
+    await pg.evaluate(f"{mvw}.followRoute(0)")
+    seen = await pg.evaluate(f"""(async () => {{ const v = {mvw}, m = v.map, out = [];
+        for (let i = 0; i < 400 && v.trip; i++) {{ await new Promise(r => setTimeout(r, 100)); const c = m.getCenter(); out.push([c.lng, c.lat, m.getBearing(), m.getPitch()]); }}
+        return out; }})()""")
+    end = seen[-1] if seen else [0, 0, 0, 0]
+    lats = [s[1] for s in seen]
+    check(len(seen) > 30 and abs(end[0] - 43.4) < .3 and abs(end[1] - 12.6) < .3, f'follow: the camera ends at the end of the route {end} after {len(seen)} samples')
+    check(all(lats[i + 1] <= lats[i] + .05 for i in range(len(lats) // 3, len(lats) - 1)), 'follow: the camera keeps moving forward along the route')
+    check(110 < end[2] % 360 < 170 and end[3] > 40, f'follow: the map turns to face the way the route goes, tilted {end[2:]}')
+    sv = await pg.evaluate(f"(async () => {{ await new Promise(r => setTimeout(r, 300)); const c = Stage.App.panes[0].view.serialize().cam; return c.center; }})()")
+    check(abs(sv[0] - 43.4) < .3, f'follow: the end view is kept {sv}')
+    # Esc stops it
+    st = await pg.evaluate(f"""(async () => {{ const v = {mvw}; v.followRoute(0); await new Promise(r => setTimeout(r, 300));
+        const on = !!v.trip; document.body.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Escape', bubbles: true }})); await new Promise(r => setTimeout(r, 200));
+        const c = v.map.getCenter(); await new Promise(r => setTimeout(r, 600)); const d = v.map.getCenter(); return [on, !!v.trip, Math.hypot(c.lng - d.lng, c.lat - d.lat) < 1e-6]; }})()""")
+    check(st == [True, False, True], f'follow: Esc stops the camera where it is {st}')
+    # a drag stops it too
+    await pg.evaluate(f"{mvw}.followRoute(0)"); await pg.wait_for_timeout(5500)
+    on = await pg.evaluate(f"!!{mvw}.trip")
+    await pg.screenshot(path=str(OUT / 'map_follow.png'))
+    await pg.mouse.move(800, 450); await pg.mouse.down(); await pg.mouse.move(860, 470, steps=4); await pg.mouse.up(); await pg.wait_for_timeout(200)
+    check(on and not await pg.evaluate(f"!!{mvw}.trip"), f'follow: dragging the map stops it (was on: {on})')
+    # menu edits: dashed, delete (undoable)
+    await pg.evaluate(f"(() => {{ const v = {mvw}; v.routeMenu(0, document.body); }})()")
+    await pg.click('.menu .mi:has-text("Dashed")'); await pg.wait_for_timeout(200)
+    d = await pg.evaluate(f"{mvw}.st.routes[0].dash")
+    await pg.evaluate(f"(() => {{ const v = {mvw}; v.routeMenu(0, document.body); }})()")
+    await pg.click('.menu .mi:has-text("Delete route")'); await pg.wait_for_timeout(200)
+    dl = await pg.evaluate(f"(() => {{ const v = {mvw}, n = v.st.routes.length; v.undo(); return [n, v.st.routes.length]; }})()")
+    check(d is True and dl == [0, 1], f'follow: the route menu makes it dashed and deletes it (undoable) {d} {dl}')
+    # reduced motion: the whole route at once, no trip
+    await pg.emulate_media(reduced_motion='reduce')
+    rm = await pg.evaluate(f"""(async () => {{ const v = {mvw}, m = v.map; m.jumpTo({{ center: [0, 0], zoom: 2, bearing: 0, pitch: 0 }}); await v.followRoute(0);
+        const b = m.getBounds(); return [!!v.trip, b.contains([32.3, 31.3]) && b.contains([43.4, 12.6])]; }})()""")
+    check(rm == [False, True], f'follow: with reduced motion the route is framed at once {rm}')
+    await pg.emulate_media(reduced_motion='no-preference')
+    check(not errs, 'follow: no page errors' + ('' if not errs else ': ' + '; '.join(errs[:3])))
+    await ctx.close()
+
+
 async def main():
     async with async_playwright() as p:
         launch = {'args': ARGS}
@@ -275,6 +334,8 @@ async def main():
             await layers(b); await b.close(); return
         if os.environ.get('ONLY') == 'years':
             await years(b); await b.close(); return
+        if os.environ.get('ONLY') == 'follow':
+            await follow(b); await b.close(); return
         pg = await ctx.new_page()
         pg.set_default_timeout(120000)  # software WebGL (SwiftShader) can take over 30 s per screenshot on some machines
         errs = []
@@ -778,6 +839,7 @@ async def main():
         await romanian(b)
         await layers(b)
         await years(b)
+        await follow(b)
         await b.close()
 
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '--directory', str(ROOT / 'docs')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

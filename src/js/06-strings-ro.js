@@ -66,6 +66,7 @@ const STR_RO = {
   'Switch to a flat map': 'Treci la harta plană', 'Switch to the globe': 'Treci la glob', 'Routes draw themselves when this scene opens': 'Rutele se desenează singure când se deschide scena',
   'Routes appear at once': 'Rutele apar imediat', '3D terrain': 'Relief 3D', 'Colour countries': 'Colorează țări', 'Drop pins': 'Pune pini', 'Draw an area': 'Desenează o zonă',
   'Write on the map': 'Scrie pe hartă', 'Measure distance': 'Măsoară distanța', 'Arrows on new routes': 'Săgeți pe rutele noi',
+  'Route': 'Rută', 'Follow route': 'Urmărește ruta', 'Map route: follow it, dashed, arrows, delete': 'Rută pe hartă: urmărește, punctată, săgeți, ștergere', 'Dashed': 'Punctată', 'Arrows': 'Săgeți', 'Delete route': 'Șterge ruta', 'Following the route · Esc to stop': 'Urmărește ruta · Esc pentru oprire',
   'Draw on entry: routes draw themselves when the scene opens': 'Desenare la intrare: rutele se desenează singure când se deschide scena',
   'Spin slowly': 'Rotește încet', 'Find a place': 'Găsește un loc', 'Undo': 'Anulează', 'Map style': 'Stilul hărții',
 

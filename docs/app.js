@@ -326,6 +326,7 @@ const STR_RO = {
   'Switch to a flat map': 'Treci la harta plană', 'Switch to the globe': 'Treci la glob', 'Routes draw themselves when this scene opens': 'Rutele se desenează singure când se deschide scena',
   'Routes appear at once': 'Rutele apar imediat', '3D terrain': 'Relief 3D', 'Colour countries': 'Colorează țări', 'Drop pins': 'Pune pini', 'Draw an area': 'Desenează o zonă',
   'Write on the map': 'Scrie pe hartă', 'Measure distance': 'Măsoară distanța', 'Arrows on new routes': 'Săgeți pe rutele noi',
+  'Route': 'Rută', 'Follow route': 'Urmărește ruta', 'Map route: follow it, dashed, arrows, delete': 'Rută pe hartă: urmărește, punctată, săgeți, ștergere', 'Dashed': 'Punctată', 'Arrows': 'Săgeți', 'Delete route': 'Șterge ruta', 'Following the route · Esc to stop': 'Urmărește ruta · Esc pentru oprire',
   'Draw on entry: routes draw themselves when the scene opens': 'Desenare la intrare: rutele se desenează singure când se deschide scena',
   'Spin slowly': 'Rotește încet', 'Find a place': 'Găsește un loc', 'Undo': 'Anulează', 'Map style': 'Stilul hărții',
 
@@ -814,6 +815,17 @@ function densify(pts) {
   return out;
 }
 
+/* a line walked by distance: cumulative lengths (lineLen units), the point at distance d, and the compass bearing from a to b */
+function lineWalk(co) { const cum = [0]; for (let i = 1; i < co.length; i++) cum.push(cum[i - 1] + Math.hypot((co[i][0] - co[i - 1][0]) * Math.cos(co[i][1] * Math.PI / 180), co[i][1] - co[i - 1][1])); return cum; }
+function lineAt(co, cum, d) {
+  d = clamp(d, 0, cum[cum.length - 1]); let i = 1; while (i < co.length - 1 && cum[i] < d) i++;
+  const s = cum[i] - cum[i - 1], k = s ? (d - cum[i - 1]) / s : 0, a = co[i - 1], b = co[i]; return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+}
+function gcBearing(a, b) {
+  const R = Math.PI / 180, l = (b[0] - a[0]) * R, p1 = a[1] * R, p2 = b[1] * R;
+  return Math.atan2(Math.sin(l) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(l)) / R;
+}
+
 const PIN_KINDS = ['dot', 'port', 'chokepoint', 'city', 'battle', 'star'];
 const PIN_NAMES = { dot: 'Dot', port: 'Port', chokepoint: 'Choke point', city: 'City', battle: 'Battle', star: 'Star' };
 
@@ -835,7 +847,7 @@ VIEWS.map = class {
     let satErr = 0;
     m.on('error', e => { if (e?.sourceId === 'sat' && e.error?.status !== 404 && !SAT_FALLBACK && NET.ok && navigator.onLine && this.st.style === 'satellite' && ++satErr > 6) { SAT_FALLBACK = true; this.swapStyle(); } });
     m.on('style.load', () => this.onStyle());
-    m.on('moveend', () => { this.fly = null; this.fixSize(); if (!this.orbiting) this.host.changed(); });
+    m.on('moveend', () => { this.fly = null; this.fixSize(); if (!this.orbiting && !this.trip) this.host.changed(); });
     /* MapLibre 5 swaps in a new camera object when a style loads (projection set-up). A flight that is already running keeps copying
        the camera it started with back into the map every frame, old panel size included, so pins and labels drift away from the map
        when a scene changes style and layout together. Restart the flight on the new camera; fixSize() catches anything left over. */
@@ -846,7 +858,14 @@ VIEWS.map = class {
     m.on('click', e => this.onClick(e));
     m.on('mousemove', e => this.onMove(e));
     m.on('dblclick', e => { clearTimeout(this.factT); if (this.tool === 'route' || this.tool === 'poly') { e.preventDefault(); this.finishRoute(); } });
-    ['mousedown', 'touchstart', 'wheel'].forEach(ev => m.on(ev, () => { if (this.orbiting) this.toggleOrbit(false); }));
+    ['mousedown', 'touchstart', 'wheel'].forEach(ev => m.on(ev, () => { if (this.orbiting) this.toggleOrbit(false); this.stopFollow(); }));
+    /* route menu: right-click a route (not after a right-drag rotate), or hold a finger on it */
+    let rdown = null, hold = null;
+    m.on('mousedown', e => { if (e.originalEvent.button === 2) rdown = e.point; });
+    m.on('contextmenu', e => { if (rdown && Math.hypot(e.point.x - rdown.x, e.point.y - rdown.y) > 5) return; if (this.routeAt(e)) e.originalEvent.preventDefault(); });
+    m.on('touchstart', e => { clearTimeout(hold); if (e.originalEvent.touches.length !== 1) return; const at = e.point; rdown = at; hold = setTimeout(() => this.routeAt({ point: at }), 450); });
+    m.on('touchmove', e => { if (rdown && Math.hypot(e.point.x - rdown.x, e.point.y - rdown.y) > 8) clearTimeout(hold); });
+    ['touchend', 'touchcancel'].forEach(t => m.on(t, () => clearTimeout(hold)));
     let last = 0;
     this.ro = new ResizeObserver(() => {
       if (settling()) return; cancelAnimationFrame(this.rz); clearTimeout(this.rzt);
@@ -935,6 +954,62 @@ VIEWS.map = class {
   stopRoutes() {
     const run = this.drawRun; if (!run) return;
     cancelAnimationFrame(this.drawRaf); this.drawRun = null; this.drawP = null; this.updateSources(); run.done?.();
+  }
+  /* ----- route menu and "Follow": the camera travels along a route, turning with it ----- */
+  routeAt(e) {
+    const m = this.map; if (!m || !this.styleReady || this.tool) return false; const p = e.point;
+    const ls = ['ov-route', 'ov-route-dash', 'ov-route-glow'].filter(l => m.getLayer(l));
+    const f = m.queryRenderedFeatures([[p.x - 7, p.y - 7], [p.x + 7, p.y + 7]], { layers: ls }).find(f => f.id != null && this.st.routes?.[f.id]);
+    if (!f) return false;
+    const r = this.el.getBoundingClientRect(), x = r.left + p.x, y = r.top + p.y;
+    this.routeMenu(f.id, { getBoundingClientRect: () => ({ left: x, right: x, top: y, bottom: y }) });
+    return true;
+  }
+  routeMenu(i, at) {
+    const r = this.st.routes[i]; if (!r) return;
+    Menu.open(at, [{ label: 'Route' }, { id: 'follow', text: 'Follow route', icon: 'play' }, '-',
+      { id: 'dash', text: 'Dashed', icon: 'dash', on: !!r.dash }, { id: 'arrow', text: 'Arrows', icon: 'arrow', on: !!r.arrow }, '-',
+      { id: 'del', text: 'Delete route', icon: 'trash' }], id => {
+      if (id === 'follow') return this.followRoute(i);
+      this.snap();
+      if (id === 'del') this.st.routes.splice(i, 1);
+      if (id === 'dash') r.dash = !r.dash;
+      if (id === 'arrow') { if (r.arrow) delete r.arrow; else r.arrow = true; }
+      this.updateSources(); this.host.changed();
+    });
+  }
+  async followRoute(i) {
+    const r = this.st.routes?.[i], m = this.map; if (!r || !m || r.pts.length < 2) return;
+    this.stopFollow(); this.toggleOrbit(false); this.closeFact(); this.stopRoutes();
+    const co = densify(r.pts), cum = lineWalk(co), total = cum[cum.length - 1], km = gcDist(co); if (!total) return;
+    if (reduceMotion()) {
+      const xs = co.map(c => c[0]), ys = co.map(c => c[1]), pad = Math.min(80, this.el.clientWidth / 6, this.el.clientHeight / 6);
+      m.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: pad, maxZoom: 9, duration: 0 }); return;
+    }
+    /* about a quarter of the route (40-3000 km) across the short side of the panel */
+    const S = Math.max(200, Math.min(this.el.clientWidth, this.el.clientHeight)), span = clamp(km / 4, 40, 3000);
+    const zoom = clamp(Math.log2(40075 * Math.cos(co[0][1] * Math.PI / 180) * S / (512 * span)), 2.5, 9);
+    const look = Math.min(total * .08, total / 2), head = d => { const a = Math.min(d, total - look); return gcBearing(lineAt(co, cum, a), lineAt(co, cum, a + look)); };
+    const trip = this.trip = { i }; let bear = head(0);
+    toast('Following the route · Esc to stop');
+    this.flyCam({ center: co[0], zoom, bearing: bear, pitch: 50, speed: .8, curve: 1.42, essential: true, maxDuration: 4500 });
+    await sleep(60);
+    for (let k = 0; k < 150 && this.trip === trip && (settling() || m.isMoving()); k++) await sleep(80);
+    if (this.trip !== trip) return;
+    const T = clamp(km * 2.5, 8000, 24000); let t0 = null, last = 0;
+    const step = now => {
+      if (this.trip !== trip) return; t0 ??= now; const t = Math.min(1, (now - t0) / T), dt = Math.min(64, last ? now - last : 16); last = now;
+      const d = total * (.5 - Math.cos(Math.PI * t) / 2), db = ((head(d) - bear + 540) % 360) - 180;
+      bear += db * (1 - Math.exp(-dt / 700));
+      m.jumpTo({ center: lineAt(co, cum, d), bearing: bear });
+      if (t >= 1) { this.trip = null; this.host.changed(); return; }
+      this.tripRaf = requestAnimationFrame(step);
+    };
+    this.tripRaf = requestAnimationFrame(step);
+  }
+  stopFollow(quiet) {
+    if (!this.trip) return; this.trip = null; cancelAnimationFrame(this.tripRaf);
+    if (this.map?.isMoving()) this.map.stop(); if (!quiet) this.host.changed();
   }
   updateSources() {
     const m = this.map; if (!m?.getSource('ov-routes')) return;
@@ -1156,7 +1231,7 @@ VIEWS.map = class {
     this.syncToolbar();
   }
   toggleOrbit(on = !this.orbiting) {
-    this.orbiting = on; cancelAnimationFrame(this.orbitRaf);
+    if (on) this.stopFollow(); this.orbiting = on; cancelAnimationFrame(this.orbitRaf);
     if (on && this.map) {
       let last = performance.now();
       const step = t => {
@@ -1264,6 +1339,7 @@ VIEWS.map = class {
     $$('.sw', tb).forEach(s => s.classList.toggle('on', s.dataset.c === App.color)); q('color').style.setProperty('--c', App.color);
   }
   key(e) {
+    if (e.key === 'Escape' && this.trip) { this.stopFollow(); return true; }
     if (e.key === 'Escape' && this.fact) { this.closeFact(); return true; }
     if (e.key === 'Enter' && (this.tool === 'route' || this.tool === 'poly')) { this.finishRoute(); return true; }
     if (e.key === 'Escape' && this.tool === 'measure' && this.draft.length) { this.clearMeasure(); return true; }
@@ -1274,7 +1350,7 @@ VIEWS.map = class {
   }
   /* ----- state ----- */
   apply(st, opts = {}) {
-    this.closeFact(); this.stopRoutes(); const prev = this.st; this.st = Object.assign(defaultState('map'), st); this.hist = [];
+    this.closeFact(); this.stopRoutes(); this.stopFollow(true); const prev = this.st; this.st = Object.assign(defaultState('map'), st); this.hist = [];
     this.anim = (this.st.routes || []).some(r => r.anim);
     if (this.tool) this.setTool(this.tool);
     this.toggleOrbit(false);
@@ -1292,7 +1368,7 @@ VIEWS.map = class {
     return s;
   }
   title() { return this.st.place || tx(this.st.proj === 'globe' ? 'Globe' : 'Map'); }
-  destroy() { this.closeFact(); this.drawRun = null; cancelAnimationFrame(this.drawRaf); this.toggleOrbit(false); this.ro?.disconnect(); removeEventListener('stage-settled', this.onSettled); this.markers.forEach(m => m.remove()); this.texts.forEach(m => m.remove()); this.mchip?.remove(); try { this.map?.remove(); } catch (e) { } }
+  destroy() { this.trip = null; cancelAnimationFrame(this.tripRaf); this.closeFact(); this.drawRun = null; cancelAnimationFrame(this.drawRaf); this.toggleOrbit(false); this.ro?.disconnect(); removeEventListener('stage-settled', this.onSettled); this.markers.forEach(m => m.remove()); this.texts.forEach(m => m.remove()); this.mchip?.remove(); try { this.map?.remove(); } catch (e) { } }
 };
 
 /* arrowhead pointing along the line (+x), in the route's colour with a thin dark edge; 2x pixels */
@@ -3400,5 +3476,5 @@ async function checkNet() {
 }
 if (IS_PRESENTER) PresenterWin.boot(); else boot();
 
-window.Stage = { App, Topics, I18n, tx, txn, worldFC, bordersFC, goScene, setLayout, stepScene, Palette, Library, Ink, Notes, Presenter, PresenterWin, importLibrary, parseGeo, fileYear, GeoFiles, Thumbs, Overview, FileDB, Facts, Theme, ESRI_IMG, moveScene, duplicateScene, deleteScene, deleteTopic };
+window.Stage = { App, Topics, I18n, tx, txn, worldFC, bordersFC, goScene, setLayout, stepScene, Palette, Library, Ink, Notes, Presenter, PresenterWin, importLibrary, parseGeo, fileYear, densify, GeoFiles, Thumbs, Overview, FileDB, Facts, Theme, ESRI_IMG, moveScene, duplicateScene, deleteScene, deleteTopic };
 })();
