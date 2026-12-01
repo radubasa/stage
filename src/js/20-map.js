@@ -157,6 +157,9 @@ function gcBearing(a, b) {
   return Math.atan2(Math.sin(l) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(l)) / R;
 }
 
+/* per-scene flight style (scene.fly): how map panels travel when the scene opens; cut = jump */
+const FLY = { slow: { speed: .3, curve: 1.6, maxDuration: 14000 }, normal: { speed: .7, curve: 1.42, maxDuration: 6500 } };
+
 const PIN_KINDS = ['dot', 'port', 'chokepoint', 'city', 'battle', 'star'];
 const PIN_NAMES = { dot: 'Dot', port: 'Port', chokepoint: 'Choke point', city: 'City', battle: 'Battle', star: 'Star' };
 
@@ -689,7 +692,7 @@ VIEWS.map = class {
     if (prev.style !== this.st.style || prev.labels !== this.st.labels) this.swapStyle();
     else { try { this.map.setProjection({ type: this.st.proj === 'globe' ? 'globe' : 'mercator' }); } catch (e) { } this.syncTerrain(); this.applyPaint(); this.updateSources(); this.syncLayers(); this.renderPins(); this.renderTexts(); }
     const c = this.st.cam, o = { center: c.center, zoom: this.fitZoom(c), bearing: c.bearing || 0, pitch: c.pitch || 0 };
-    if (opts.animate && !reduceMotion()) this.flyCam({ ...o, speed: .7, curve: 1.42, essential: true, maxDuration: 6500 }); else this.map.jumpTo(o);
+    if (opts.animate && opts.fly !== 'cut' && !reduceMotion()) this.flyCam({ ...o, ...(FLY[opts.fly] || FLY.normal), essential: true }); else this.map.jumpTo(o);
     if (opts.animate) this.playRoutes();
     this.syncToolbar();
   }

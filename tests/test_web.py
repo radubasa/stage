@@ -261,6 +261,44 @@ async def years(b):
     await ph.close(); await ctx.close()
 
 
+async def flight(b):
+    """Per-scene flight style: scene.fly slow / normal / cut, set from the Library scene card, used by maps when the scene opens"""
+    ctx = await b.new_context(viewport={'width': 1600, 'height': 900}); await ctx.route('**/*', route); ctx.set_default_timeout(120000)
+    pg = await ctx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append(f'PAGEERROR {e}'))
+    await pg.goto(URL); await pg.wait_for_timeout(3000)
+    await pg.evaluate("""(() => { const S = Stage, cams = [[0, 20], [40, 45], [-70, -10]];
+        const t = { id: 'tfly', name: 'Flights', scenes: cams.map((c, i) => ({ id: 'sfly' + i, name: 'Place ' + (i + 1), layout: 'one', ratios: {}, panes: [{ type: 'map', proj: 'flat', cam: { center: c, zoom: 3, bearing: 0, pitch: 0 } }, { type: 'empty' }, { type: 'empty' }] })) };
+        S.App.topics.unshift(t); S.Topics.save(); S.Topics.open('tfly', 0); })()"""); await pg.wait_for_timeout(1500); await pg.evaluate(IDLE)
+    spy = """(() => { const v = Stage.App.panes[0].view; v._flown = []; const f = v.flyCam.bind(v); v.flyCam = o => { v._flown.push(o.speed); f(o); }; })()"""
+    await pg.evaluate(spy)
+    got = await pg.evaluate("""(async () => { const v = Stage.App.panes[0].view, out = [];
+        Stage.goScene(1); await new Promise(r => setTimeout(r, 150)); out.push([v._flown.slice(), v.map.isMoving()]); v.map.stop();
+        Stage.setSceneFly(0, 'slow'); v._flown = []; Stage.goScene(0); await new Promise(r => setTimeout(r, 150)); out.push([v._flown.slice()]); v.map.stop();
+        Stage.setSceneFly(2, 'cut'); v._flown = []; Stage.goScene(2); await new Promise(r => setTimeout(r, 150)); const c = v.map.getCenter(); out.push([v._flown.slice(), v.map.isMoving(), Math.abs(c.lng + 70) < .01 && Math.abs(c.lat + 10) < .01]);
+        return out; })()""")
+    check(got[0] == [[.7], True], f'flight: a scene without a style flies as before {got[0]}')
+    check(got[1] == [[.3]], f'flight: a slow scene flies slower {got[1]}')
+    check(got[2] == [[], False, True], f'flight: a cut scene jumps straight to its view {got[2]}')
+    # the Library scene card sets it
+    await pg.keyboard.press('b'); await pg.wait_for_timeout(500)
+    await pg.hover('#lib .scard[data-s="1"]'); await pg.click('#lib .scard[data-s="1"] [data-a=fly]'); await pg.wait_for_timeout(300)
+    mi = await pg.evaluate("[...document.querySelectorAll('.menu .mi span')].map(s => s.textContent)")
+    check(mi == ['Slow flight', 'Normal flight', 'Cut (no flight)'], f'flight: the scene card offers slow, normal and cut {mi}')
+    await pg.click('.menu .mi:has-text("Cut")'); await pg.wait_for_timeout(300)
+    r = await pg.evaluate("""[Stage.App.topics[0].scenes[1].fly, JSON.parse(localStorage.getItem('stage.topics'))[0].scenes[1].fly, document.querySelector('#lib .scard[data-s="1"] [data-a=fly]').classList.contains('on'), document.querySelector('#lib .scard[data-s="1"] [data-a=fly]').title]""")
+    check(r == ['cut', 'cut', True, 'Flight: cut'], f'flight: choosing Cut saves it and marks the button {r}')
+    await pg.hover('#lib .scard[data-s="1"]'); await pg.screenshot(path=str(OUT / 'lib_flight.png'))
+    await pg.hover('#lib .scard[data-s="0"]'); await pg.click('#lib .scard[data-s="0"] [data-a=fly]'); await pg.wait_for_timeout(300)
+    await pg.click('.menu .mi:has-text("Normal flight")'); await pg.wait_for_timeout(300)
+    check(await pg.evaluate("'fly' in Stage.App.topics[0].scenes[0]") is False, 'flight: Normal removes the setting')
+    # updating a scene keeps its flight style
+    await pg.evaluate("Stage.goScene(2, false)"); await pg.wait_for_timeout(300); await pg.click('#lib [data-a=update]'); await pg.wait_for_timeout(300)
+    check(await pg.evaluate("Stage.App.topics[0].scenes[2].fly") == 'cut', 'flight: updating a scene keeps its flight style')
+    check(not errs, 'flight: no page errors' + ('' if not errs else ': ' + '; '.join(errs[:3])))
+    await ctx.close()
+
+
 async def follow(b):
     """Follow on a route: right-click a route for its menu; the camera travels from start to end, turning with it; Esc or a drag stops it"""
     ctx = await b.new_context(viewport={'width': 1600, 'height': 900}); await ctx.route('**/*', route); ctx.set_default_timeout(120000)
@@ -334,6 +372,8 @@ async def main():
             await layers(b); await b.close(); return
         if os.environ.get('ONLY') == 'years':
             await years(b); await b.close(); return
+        if os.environ.get('ONLY') == 'flight':
+            await flight(b); await b.close(); return
         if os.environ.get('ONLY') == 'follow':
             await follow(b); await b.close(); return
         pg = await ctx.new_page()
@@ -840,6 +880,7 @@ async def main():
         await layers(b)
         await years(b)
         await follow(b)
+        await flight(b)
         await b.close()
 
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '--directory', str(ROOT / 'docs')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -11,6 +11,7 @@ function captureScene(update = false) {
   const old = t.scenes[App.sceneIdx];
   const sc = { id: update && old ? old.id : 's' + uid(), name: update && old ? old.name : autoName(), layout: App.zoomed >= 0 ? 'one' : App.layout, ratios: clone(App.ratios), panes: App.zoomed >= 0 ? [App.panes[App.zoomed].get(), ...App.panes.filter((p, i) => i !== App.zoomed).map(p => p.get())] : App.panes.map(p => p.get()) };
   if (update && old?.notes) sc.notes = old.notes;
+  if (update && old?.fly) sc.fly = old.fly;
   if (update && old) t.scenes[App.sceneIdx] = sc; else { t.scenes.splice(App.sceneIdx + 1, 0, sc); App.sceneIdx++; }
   Topics.save(); Dock.sync(); Library.render(); Overview.render(); saveLive();
   toast(update && old ? tx('Updated scene {0}', App.sceneIdx + 1) : tx('Saved as scene {0} of “{1}”', App.sceneIdx + 1, t.name));
@@ -21,7 +22,7 @@ function goScene(i, animate = true) {
   i = clamp(i, 0, t.scenes.length - 1); const sc = t.scenes[i]; App.sceneIdx = i;
   Ink.clear(); Menu.close(); App.zoomed = -1; App.layout = LAYOUTS[sc.layout] ? sc.layout : 'one'; Object.assign(App.ratios, sc.ratios || {});
   relayout();
-  (sc.panes || []).slice(0, 3).forEach((ps, k) => App.panes[k].set(ps, { animate }));
+  (sc.panes || []).slice(0, 3).forEach((ps, k) => App.panes[k].set(ps, { animate, fly: sc.fly }));
   App.panes.forEach(p => p.refresh()); Dock.sync(); Library.render(); Overview.render(); saveLive();
   Thumbs.ensure(sc.id);
 }
@@ -206,7 +207,7 @@ const Library = {
           return `<div class="scard${on ? ' on' : ''}" role="listitem" data-s="${i}">
             <button class="th" data-a="go" data-fk="th${esc(s.id)}" data-th="${esc(s.id)}"${Thumbs.style(s.id)} title="${esc(`${tx(LAYOUTS[s.layout]?.name || '')} · ${kinds}`)}" aria-label="${esc(tx(on ? 'Scene {0}: {1}, current. Alt and arrow keys move it' : 'Scene {0}: {1}. Alt and arrow keys move it', i + 1, s.name))}">${sceneGlyph(s)}<span class="n">${i + 1}</span></button>
             <div class="sc-f">${this.editing === s.id ? `<input value="${esc(s.name)}" data-edit="scene" aria-label="Scene name">` : `<b translate="no">${esc(s.name)}</b>`}</div>
-            <div class="acts">${act('ren', 'edit', 'Rename')}${act('dup', 'dup', 'Duplicate scene')}${del('s' + s.id)}</div></div>`;
+            <div class="acts">${act('ren', 'edit', 'Rename')}${act('fly', 'fly', FLY_NAMES[s.fly] || FLY_NAMES.normal, s.fly && s.fly !== 'normal' ? 'on' : '')}${act('dup', 'dup', 'Duplicate scene')}${del('s' + s.id)}</div></div>`;
         }).join('')}</div><p class="lib-note">${matchMedia('(pointer: coarse)').matches ? 'Tap a scene to show it and its buttons. Touch and hold, then drag, to reorder.' : 'Drag scenes to reorder them, or use Alt and the arrow keys.'}</p>` : '<p class="lib-note">Arrange the stage, then save it as a scene.</p>'}
         <div class="btns"><button class="btn blue" data-a="capture">${icon('plus')}Save view as scene</button>${t.scenes[App.sceneIdx] ? `<button class="btn" data-a="update">${tx('Update scene {0}', App.sceneIdx + 1)}</button>` : ''}</div>
       </section>` : ''}
@@ -267,6 +268,7 @@ const Library = {
       if (a === 'ren') { this.editing = tid || Topics.cur().scenes[si].id; return this.render(); }
       if (a === 'dup' && tid) { const src = App.topics.find(x => x.id === tid); const c = clone(src); c.id = 't' + uid(); c.name = src.name + ' copy'; delete c.sample; c.scenes.forEach((s, k) => { s.id = 's' + uid(); Thumbs.copy(src.scenes[k].id, s.id); }); App.topics.splice(App.topics.indexOf(src) + 1, 0, c); Topics.save(); return this.render(); }
       if (a === 'dup' && si != null) { duplicateScene(si); return; }
+      if (a === 'fly' && si != null) { flyMenu(e.target.closest('[data-a]'), si); return; }
       if (tid) { Topics.open(tid); return; }
       if (si != null) { goScene(si); return; }
       if (fid) { const rec = await FileDB.get(fid); if (rec) App.openFile(rec); }

@@ -73,7 +73,7 @@ const IP = {
   edit: 'M4 20l1.2-4.6L15.8 4.8a2.1 2.1 0 0 1 3 3L8.2 18.4 4 20z',
   tsmall: 'M4 18l4-10.5L12 18M5.5 14.5h5M15 18l3-7.5 3 7.5M16 15.8h4',
   check: 'M5 12.5l4.5 4.5L19 7', swap: 'M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4',
-  play: 'M7 4.5v15l12-7.5z', photo: 'M3.5 5.5h17v13h-17zM3.5 15.5l5-5 4 4 2.5-2.5 5.5 5.5M15.5 9a1.5 1.5 0 1 0 0-.01',
+  play: 'M7 4.5v15l12-7.5z', fly: 'M3.5 18.5c3.5-7 9-10.5 16-11M15.5 4.5l4 3-3 4', photo: 'M3.5 5.5h17v13h-17zM3.5 15.5l5-5 4 4 2.5-2.5 5.5 5.5M15.5 9a1.5 1.5 0 1 0 0-.01',
   link: 'M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2',
   minus: 'M5 12h14', pause: 'M8.5 5v14M15.5 5v14', reset: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4.3h4.3',
   notes: 'M4.5 5h15v10.5H10l-5.5 4zM8.5 9h7M8.5 12h4.5',
@@ -444,7 +444,9 @@ const STR_RO = {
   'Connection to the stage': 'Legătura cu Stage', 'Target duration of this topic': 'Durata țintă a subiectului', 'Target duration': 'Durata țintă',
   'Target in minutes (0 = none). Enter to keep, Esc to cancel': 'Ținta în minute (0 = fără). Enter păstrează, Esc anulează', 'Target in minutes': 'Ținta în minute',
   'Scene': 'Scenă', '# A clear title\n- One idea per line\n- **Bold** what matters\n- ==Highlight== the punchline': '# Un titlu clar\n- O idee pe rând\n- **Îngroașă** ce contează\n- ==Evidențiază== ideea principală',
-  'This scene': 'Această scenă', 'Scene {0}: {1}': 'Scena {0}: {1}', 'Scene {0}: {1}, current': 'Scena {0}: {1}, cea curentă', 'Scene {0} of {1}': 'Scena {0} din {1}'
+  'This scene': 'Această scenă', 'Scene {0}: {1}': 'Scena {0}: {1}', 'Scene {0}: {1}, current': 'Scena {0}: {1}, cea curentă', 'Scene {0} of {1}': 'Scena {0} din {1}',
+  'Flight: slow': 'Zbor: lent', 'Flight: normal': 'Zbor: normal', 'Flight: cut': 'Zbor: salt direct', 'How maps reach this scene': 'Cum ajung hărțile la această scenă',
+  'Slow flight': 'Zbor lent', 'Normal flight': 'Zbor normal', 'Cut (no flight)': 'Salt direct (fără zbor)'
 };
 
 /* 10-layout.js */
@@ -825,6 +827,9 @@ function gcBearing(a, b) {
   const R = Math.PI / 180, l = (b[0] - a[0]) * R, p1 = a[1] * R, p2 = b[1] * R;
   return Math.atan2(Math.sin(l) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(l)) / R;
 }
+
+/* per-scene flight style (scene.fly): how map panels travel when the scene opens; cut = jump */
+const FLY = { slow: { speed: .3, curve: 1.6, maxDuration: 14000 }, normal: { speed: .7, curve: 1.42, maxDuration: 6500 } };
 
 const PIN_KINDS = ['dot', 'port', 'chokepoint', 'city', 'battle', 'star'];
 const PIN_NAMES = { dot: 'Dot', port: 'Port', chokepoint: 'Choke point', city: 'City', battle: 'Battle', star: 'Star' };
@@ -1358,7 +1363,7 @@ VIEWS.map = class {
     if (prev.style !== this.st.style || prev.labels !== this.st.labels) this.swapStyle();
     else { try { this.map.setProjection({ type: this.st.proj === 'globe' ? 'globe' : 'mercator' }); } catch (e) { } this.syncTerrain(); this.applyPaint(); this.updateSources(); this.syncLayers(); this.renderPins(); this.renderTexts(); }
     const c = this.st.cam, o = { center: c.center, zoom: this.fitZoom(c), bearing: c.bearing || 0, pitch: c.pitch || 0 };
-    if (opts.animate && !reduceMotion()) this.flyCam({ ...o, speed: .7, curve: 1.42, essential: true, maxDuration: 6500 }); else this.map.jumpTo(o);
+    if (opts.animate && opts.fly !== 'cut' && !reduceMotion()) this.flyCam({ ...o, ...(FLY[opts.fly] || FLY.normal), essential: true }); else this.map.jumpTo(o);
     if (opts.animate) this.playRoutes();
     this.syncToolbar();
   }
@@ -2531,6 +2536,7 @@ function captureScene(update = false) {
   const old = t.scenes[App.sceneIdx];
   const sc = { id: update && old ? old.id : 's' + uid(), name: update && old ? old.name : autoName(), layout: App.zoomed >= 0 ? 'one' : App.layout, ratios: clone(App.ratios), panes: App.zoomed >= 0 ? [App.panes[App.zoomed].get(), ...App.panes.filter((p, i) => i !== App.zoomed).map(p => p.get())] : App.panes.map(p => p.get()) };
   if (update && old?.notes) sc.notes = old.notes;
+  if (update && old?.fly) sc.fly = old.fly;
   if (update && old) t.scenes[App.sceneIdx] = sc; else { t.scenes.splice(App.sceneIdx + 1, 0, sc); App.sceneIdx++; }
   Topics.save(); Dock.sync(); Library.render(); Overview.render(); saveLive();
   toast(update && old ? tx('Updated scene {0}', App.sceneIdx + 1) : tx('Saved as scene {0} of “{1}”', App.sceneIdx + 1, t.name));
@@ -2541,7 +2547,7 @@ function goScene(i, animate = true) {
   i = clamp(i, 0, t.scenes.length - 1); const sc = t.scenes[i]; App.sceneIdx = i;
   Ink.clear(); Menu.close(); App.zoomed = -1; App.layout = LAYOUTS[sc.layout] ? sc.layout : 'one'; Object.assign(App.ratios, sc.ratios || {});
   relayout();
-  (sc.panes || []).slice(0, 3).forEach((ps, k) => App.panes[k].set(ps, { animate }));
+  (sc.panes || []).slice(0, 3).forEach((ps, k) => App.panes[k].set(ps, { animate, fly: sc.fly }));
   App.panes.forEach(p => p.refresh()); Dock.sync(); Library.render(); Overview.render(); saveLive();
   Thumbs.ensure(sc.id);
 }
@@ -2726,7 +2732,7 @@ const Library = {
           return `<div class="scard${on ? ' on' : ''}" role="listitem" data-s="${i}">
             <button class="th" data-a="go" data-fk="th${esc(s.id)}" data-th="${esc(s.id)}"${Thumbs.style(s.id)} title="${esc(`${tx(LAYOUTS[s.layout]?.name || '')} · ${kinds}`)}" aria-label="${esc(tx(on ? 'Scene {0}: {1}, current. Alt and arrow keys move it' : 'Scene {0}: {1}. Alt and arrow keys move it', i + 1, s.name))}">${sceneGlyph(s)}<span class="n">${i + 1}</span></button>
             <div class="sc-f">${this.editing === s.id ? `<input value="${esc(s.name)}" data-edit="scene" aria-label="Scene name">` : `<b translate="no">${esc(s.name)}</b>`}</div>
-            <div class="acts">${act('ren', 'edit', 'Rename')}${act('dup', 'dup', 'Duplicate scene')}${del('s' + s.id)}</div></div>`;
+            <div class="acts">${act('ren', 'edit', 'Rename')}${act('fly', 'fly', FLY_NAMES[s.fly] || FLY_NAMES.normal, s.fly && s.fly !== 'normal' ? 'on' : '')}${act('dup', 'dup', 'Duplicate scene')}${del('s' + s.id)}</div></div>`;
         }).join('')}</div><p class="lib-note">${matchMedia('(pointer: coarse)').matches ? 'Tap a scene to show it and its buttons. Touch and hold, then drag, to reorder.' : 'Drag scenes to reorder them, or use Alt and the arrow keys.'}</p>` : '<p class="lib-note">Arrange the stage, then save it as a scene.</p>'}
         <div class="btns"><button class="btn blue" data-a="capture">${icon('plus')}Save view as scene</button>${t.scenes[App.sceneIdx] ? `<button class="btn" data-a="update">${tx('Update scene {0}', App.sceneIdx + 1)}</button>` : ''}</div>
       </section>` : ''}
@@ -2787,6 +2793,7 @@ const Library = {
       if (a === 'ren') { this.editing = tid || Topics.cur().scenes[si].id; return this.render(); }
       if (a === 'dup' && tid) { const src = App.topics.find(x => x.id === tid); const c = clone(src); c.id = 't' + uid(); c.name = src.name + ' copy'; delete c.sample; c.scenes.forEach((s, k) => { s.id = 's' + uid(); Thumbs.copy(src.scenes[k].id, s.id); }); App.topics.splice(App.topics.indexOf(src) + 1, 0, c); Topics.save(); return this.render(); }
       if (a === 'dup' && si != null) { duplicateScene(si); return; }
+      if (a === 'fly' && si != null) { flyMenu(e.target.closest('[data-a]'), si); return; }
       if (tid) { Topics.open(tid); return; }
       if (si != null) { goScene(si); return; }
       if (fid) { const rec = await FileDB.get(fid); if (rec) App.openFile(rec); }
@@ -3144,6 +3151,20 @@ const Overview = {
   }
 };
 
+/* ---------- per-scene flight style (scene.fly: slow / normal / cut; no value = normal) ---------- */
+const FLY_NAMES = { slow: 'Flight: slow', normal: 'Flight: normal', cut: 'Flight: cut' };
+function setSceneFly(i, v) {
+  const sc = Topics.cur()?.scenes[i]; if (!sc) return;
+  if (v === 'normal') delete sc.fly; else sc.fly = v;
+  Topics.save(); Library.render(); Overview.render();
+}
+function flyMenu(anchor, i) {
+  const sc = Topics.cur()?.scenes[i]; if (!sc) return; const cur = sc.fly || 'normal';
+  Menu.open(anchor, [{ label: 'How maps reach this scene' },
+    { id: 'slow', text: 'Slow flight', on: cur === 'slow' }, { id: 'normal', text: 'Normal flight', on: cur === 'normal' }, { id: 'cut', text: 'Cut (no flight)', on: cur === 'cut' }],
+    v => { setSceneFly(i, v); toast(tx('Scene {0}: {1}', i + 1, tx(FLY_NAMES[v]))); });
+}
+
 /* 75-presenter.js */
 /* ---------- speaker notes: plain text on each scene (scene.notes, optional) ---------- */
 const Notes = {
@@ -3476,5 +3497,5 @@ async function checkNet() {
 }
 if (IS_PRESENTER) PresenterWin.boot(); else boot();
 
-window.Stage = { App, Topics, I18n, tx, txn, worldFC, bordersFC, goScene, setLayout, stepScene, Palette, Library, Ink, Notes, Presenter, PresenterWin, importLibrary, parseGeo, fileYear, densify, GeoFiles, Thumbs, Overview, FileDB, Facts, Theme, ESRI_IMG, moveScene, duplicateScene, deleteScene, deleteTopic };
+window.Stage = { App, Topics, I18n, tx, txn, worldFC, bordersFC, goScene, setLayout, stepScene, Palette, Library, Ink, Notes, Presenter, PresenterWin, importLibrary, parseGeo, fileYear, densify, GeoFiles, Thumbs, Overview, FileDB, Facts, Theme, ESRI_IMG, moveScene, duplicateScene, deleteScene, deleteTopic, setSceneFly };
 })();

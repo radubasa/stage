@@ -234,3 +234,17 @@ const Overview = {
     if (k === 'Enter' || k === ' ') { e.preventDefault(); return this.go(this.sel); }
   }
 };
+
+/* ---------- per-scene flight style (scene.fly: slow / normal / cut; no value = normal) ---------- */
+const FLY_NAMES = { slow: 'Flight: slow', normal: 'Flight: normal', cut: 'Flight: cut' };
+function setSceneFly(i, v) {
+  const sc = Topics.cur()?.scenes[i]; if (!sc) return;
+  if (v === 'normal') delete sc.fly; else sc.fly = v;
+  Topics.save(); Library.render(); Overview.render();
+}
+function flyMenu(anchor, i) {
+  const sc = Topics.cur()?.scenes[i]; if (!sc) return; const cur = sc.fly || 'normal';
+  Menu.open(anchor, [{ label: 'How maps reach this scene' },
+    { id: 'slow', text: 'Slow flight', on: cur === 'slow' }, { id: 'normal', text: 'Normal flight', on: cur === 'normal' }, { id: 'cut', text: 'Cut (no flight)', on: cur === 'cut' }],
+    v => { setSceneFly(i, v); toast(tx('Scene {0}: {1}', i + 1, tx(FLY_NAMES[v]))); });
+}

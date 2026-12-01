@@ -184,5 +184,7 @@ const STR_RO = {
   'Connection to the stage': 'Legătura cu Stage', 'Target duration of this topic': 'Durata țintă a subiectului', 'Target duration': 'Durata țintă',
   'Target in minutes (0 = none). Enter to keep, Esc to cancel': 'Ținta în minute (0 = fără). Enter păstrează, Esc anulează', 'Target in minutes': 'Ținta în minute',
   'Scene': 'Scenă', '# A clear title\n- One idea per line\n- **Bold** what matters\n- ==Highlight== the punchline': '# Un titlu clar\n- O idee pe rând\n- **Îngroașă** ce contează\n- ==Evidențiază== ideea principală',
-  'This scene': 'Această scenă', 'Scene {0}: {1}': 'Scena {0}: {1}', 'Scene {0}: {1}, current': 'Scena {0}: {1}, cea curentă', 'Scene {0} of {1}': 'Scena {0} din {1}'
+  'This scene': 'Această scenă', 'Scene {0}: {1}': 'Scena {0}: {1}', 'Scene {0}: {1}, current': 'Scena {0}: {1}, cea curentă', 'Scene {0} of {1}': 'Scena {0} din {1}',
+  'Flight: slow': 'Zbor: lent', 'Flight: normal': 'Zbor: normal', 'Flight: cut': 'Zbor: salt direct', 'How maps reach this scene': 'Cum ajung hărțile la această scenă',
+  'Slow flight': 'Zbor lent', 'Normal flight': 'Zbor normal', 'Cut (no flight)': 'Salt direct (fără zbor)'
 };
