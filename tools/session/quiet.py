@@ -12,6 +12,11 @@ SUMMARY = re.compile(r'(\d+ failure|\bpassed\b|\bfailed\b|built|exit)', re.I)
 
 
 def main():
+    for s in (sys.stdout, sys.stderr):  # Windows consoles default to cp1252
+        try:
+            s.reconfigure(encoding='utf-8', errors='replace')
+        except (AttributeError, ValueError):
+            pass
     argv = sys.argv[1:]
     if argv and argv[0] == '--':
         argv = argv[1:]
@@ -21,7 +26,8 @@ def main():
     t0 = time.time()
     shell = os.name == 'nt'  # lets npm/npx resolve on Windows
     cmd = subprocess.list2cmdline(argv) if shell else argv
-    p = subprocess.run(cmd, cwd=ROOT, shell=shell, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONUTF8='1')  # child Pythons write UTF-8 into the pipe
+    p = subprocess.run(cmd, cwd=ROOT, shell=shell, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
     out = p.stdout.decode('utf-8', 'replace')
     with open(LOG, 'w', encoding='utf-8') as f:
         f.write(out)

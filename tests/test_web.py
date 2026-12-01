@@ -10,6 +10,13 @@ import asyncio, base64, json, os, re, subprocess, sys, time
 from pathlib import Path
 from playwright.async_api import async_playwright
 
+# Windows consoles and pipes default to cp1252; test names and page text are UTF-8
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding='utf-8', errors='replace')
+    except (AttributeError, ValueError):
+        pass
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
