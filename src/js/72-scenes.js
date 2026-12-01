@@ -248,3 +248,29 @@ function flyMenu(anchor, i) {
     { id: 'slow', text: 'Slow flight', on: cur === 'slow' }, { id: 'normal', text: 'Normal flight', on: cur === 'normal' }, { id: 'cut', text: 'Cut (no flight)', on: cur === 'cut' }],
     v => { setSceneFly(i, v); toast(tx('Scene {0}: {1}', i + 1, tx(FLY_NAMES[v]))); });
 }
+
+/* ---------- handout: the topic printed, one page per scene (thumbnail, name, notes); the browser's Print saves it as PDF ---------- */
+const Handout = {
+  async build(t = Topics.cur()) {
+    let h = $('#handout'); if (!h) { h = document.createElement('div'); h.id = 'handout'; document.body.appendChild(h); }
+    const n = t.scenes.length, urls = await Promise.all(t.scenes.map(s => Thumbs.url(s.id)));
+    h.innerHTML = t.scenes.map((s, i) => `<section class="ho-p">
+      <header><span translate="no">${esc(t.name)}</span><span>${esc(tx('Scene {0} of {1}', i + 1, n))}</span></header>
+      <div class="ho-th${urls[i] ? '' : ' ph'}">${urls[i] ? `<img src="${urls[i]}" alt="">` : sceneGlyph(s)}</div>
+      <h2 translate="no">${esc(s.name)}</h2>
+      ${s.notes?.trim() ? `<div class="ho-n" translate="no">${esc(s.notes.trim())}</div>` : ''}
+    </section>`).join('');
+    await Promise.all($$('img', h).map(i => i.decode().catch(() => { })));
+    return h;
+  },
+  async print(t = Topics.cur()) {
+    if (!t) return toast('Open a topic first');
+    if (!t.scenes.length) return toast('This topic has no scenes yet');
+    await this.build(t);
+    const done = () => { document.body.classList.remove('printing'); $('#handout')?.replaceChildren(); window.removeEventListener('afterprint', done); };
+    document.body.classList.add('printing'); window.addEventListener('afterprint', done);
+    const miss = t.scenes.filter(s => !Thumbs.urls.has(s.id)).length;
+    if (miss) toast(txn(miss, '1 scene has no picture yet; show it once to make one', '{0} scenes have no picture yet; show them once to make one'));
+    try { window.print(); } catch (e) { done(); toast('Printing is blocked here'); }
+  }
+};

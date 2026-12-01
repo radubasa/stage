@@ -136,6 +136,7 @@ const Palette = {
       { t: tx('Save this view as a scene'), d: 'Key S', icon: 'plus', run: () => captureScene(false) },
       { t: tx('Speaker notes for this scene'), d: 'Shift N', icon: 'notes', run: () => Notes.open() },
       { t: tx('Scene overview'), d: 'Shift O · every scene of this topic, jump to any', icon: 'grid', run: () => Overview.open() },
+      { t: tx('Export handout'), d: 'One page per scene with its picture and notes; print or save as PDF', icon: 'print', run: () => Handout.print() },
       { t: tx('Presenter view'), d: 'Shift P · notes, next scene and a timer in a second window', icon: 'present', run: () => Presenter.open() },
       { t: tx('Add files to the library'), d: 'PDF, images, video', icon: 'import', run: () => pickFiles(r => r[0] && App.openFile(r[0])) },
       { t: tx('Keyboard shortcuts'), d: 'Key ?', icon: 'help', run: () => Help.open() }
@@ -201,7 +202,7 @@ const Library = {
         ${App.topics.map(x => this.editing === x.id ? `<div class="row on" data-t="${x.id}"><input value="${esc(x.name)}" data-edit="topic"></div>` : row(x.id === App.topicId ? 'on' : '', null, x.name, `${txn(x.scenes.length, '1 scene', '{0} scenes')}${x.sample ? ' · ' + tx('sample') : ''}`, act('ren', 'edit', 'Rename') + act('dup', 'dup', 'Duplicate') + del('t' + x.id), `data-t="${x.id}"`)).join('') || '<p class="lib-note">No topics yet. A topic is a list of scenes you step through.</p>'}
         ${sample ? '<p class="lib-note">The sample topics show what scenes can do. Edit or delete them freely.</p>' : ''}
       </section>
-      ${t ? `<section class="lib-s"><h3><span>${tx('Scenes in “{0}”', `<span translate="no">${esc(t.name)}</span>`)}</span>${t.scenes.length ? `<button class="ib" data-a="overview" title="All scenes (⇧O)" aria-label="Scene overview">${icon('grid')}</button>` : ''}</h3>
+      ${t ? `<section class="lib-s"><h3><span>${tx('Scenes in “{0}”', `<span translate="no">${esc(t.name)}</span>`)}</span>${t.scenes.length ? `<span class="h-acts"><button class="ib" data-a="handout" title="Export handout: one page per scene, print or save as PDF" aria-label="Export handout">${icon('print')}</button><button class="ib" data-a="overview" title="All scenes (⇧O)" aria-label="Scene overview">${icon('grid')}</button></span>` : ''}</h3>
         ${t.scenes.length ? `<div class="sgrid" role="list" aria-label="Scenes">${t.scenes.map((s, i) => {
           const on = i === App.sceneIdx, kinds = (s.panes || []).slice(0, LAYOUTS[s.layout]?.n || 1).map(p => TYPE_META[p.type === 'board' && p.bg === 'pitch' ? 'pitch' : p.type]?.name).filter(Boolean).map(n => tx(n)).join(', ');
           return `<div class="scard${on ? ' on' : ''}" role="listitem" data-s="${i}">
@@ -248,6 +249,7 @@ const Library = {
       if (performance.now() - (this.dragEnd || 0) < 400) return; /* the click that ends a drag */
       if (a === 'close') return this.toggle(false);
       if (a === 'overview') return Overview.open();
+      if (a === 'handout') return Handout.print();
       if (a === 'newTopic') { const t = Topics.create('New topic'); App.topicId = t.id; App.sceneIdx = -1; this.editing = t.id; Dock.sync(); return this.render(); }
       if (a === 'capture') return captureScene(false); if (a === 'update') return captureScene(true);
       if (a === 'addFiles') return pickFiles(); if (a === 'export') return exportLibrary();

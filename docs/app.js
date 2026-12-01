@@ -77,6 +77,7 @@ const IP = {
   link: 'M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2',
   minus: 'M5 12h14', pause: 'M8.5 5v14M15.5 5v14', reset: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4.3h4.3',
   notes: 'M4.5 5h15v10.5H10l-5.5 4zM8.5 9h7M8.5 12h4.5',
+  print: 'M7 9V3.5h10V9M7 17.5H4.5v-8h15v8H17M7 14h10v6.5H7z',
   present: 'M3 4.5h18v11H3zM12 15.5V20M8 20h8M7 8.5h6M7 11.5h4',
   grid: 'M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z',
   sat: 'M5 13l6 6M3.5 14.5l2-2 6 6-2 2zM13 3.5l7.5 7.5-3 3L10 6.5zM14.5 14.5a3 3 0 0 0 3-3M14.5 18a6.5 6.5 0 0 0 6.5-6.5'
@@ -446,7 +447,12 @@ const STR_RO = {
   'Scene': 'Scenă', '# A clear title\n- One idea per line\n- **Bold** what matters\n- ==Highlight== the punchline': '# Un titlu clar\n- O idee pe rând\n- **Îngroașă** ce contează\n- ==Evidențiază== ideea principală',
   'This scene': 'Această scenă', 'Scene {0}: {1}': 'Scena {0}: {1}', 'Scene {0}: {1}, current': 'Scena {0}: {1}, cea curentă', 'Scene {0} of {1}': 'Scena {0} din {1}',
   'Flight: slow': 'Zbor: lent', 'Flight: normal': 'Zbor: normal', 'Flight: cut': 'Zbor: salt direct', 'How maps reach this scene': 'Cum ajung hărțile la această scenă',
-  'Slow flight': 'Zbor lent', 'Normal flight': 'Zbor normal', 'Cut (no flight)': 'Salt direct (fără zbor)'
+  'Slow flight': 'Zbor lent', 'Normal flight': 'Zbor normal', 'Cut (no flight)': 'Salt direct (fără zbor)',
+  'Export handout': 'Exportă materialul', 'Export handout: one page per scene, print or save as PDF': 'Exportă materialul: o pagină pe scenă, de tipărit sau salvat ca PDF',
+  'One page per scene with its picture and notes; print or save as PDF': 'O pagină pe scenă, cu imaginea și notițele ei; de tipărit sau salvat ca PDF',
+  'Open a topic first': 'Deschide mai întâi un subiect', 'This topic has no scenes yet': 'Subiectul acesta nu are încă scene', 'Printing is blocked here': 'Tipărirea este blocată aici',
+  '1 scene has no picture yet; show it once to make one': 'O scenă nu are încă imagine; arat-o o dată ca să se facă',
+  '{0} scenes have no picture yet; show them once to make one': '{0} scene nu au încă imagine; arată-le o dată ca să se facă'
 };
 
 /* 10-layout.js */
@@ -2661,6 +2667,7 @@ const Palette = {
       { t: tx('Save this view as a scene'), d: 'Key S', icon: 'plus', run: () => captureScene(false) },
       { t: tx('Speaker notes for this scene'), d: 'Shift N', icon: 'notes', run: () => Notes.open() },
       { t: tx('Scene overview'), d: 'Shift O · every scene of this topic, jump to any', icon: 'grid', run: () => Overview.open() },
+      { t: tx('Export handout'), d: 'One page per scene with its picture and notes; print or save as PDF', icon: 'print', run: () => Handout.print() },
       { t: tx('Presenter view'), d: 'Shift P · notes, next scene and a timer in a second window', icon: 'present', run: () => Presenter.open() },
       { t: tx('Add files to the library'), d: 'PDF, images, video', icon: 'import', run: () => pickFiles(r => r[0] && App.openFile(r[0])) },
       { t: tx('Keyboard shortcuts'), d: 'Key ?', icon: 'help', run: () => Help.open() }
@@ -2726,7 +2733,7 @@ const Library = {
         ${App.topics.map(x => this.editing === x.id ? `<div class="row on" data-t="${x.id}"><input value="${esc(x.name)}" data-edit="topic"></div>` : row(x.id === App.topicId ? 'on' : '', null, x.name, `${txn(x.scenes.length, '1 scene', '{0} scenes')}${x.sample ? ' · ' + tx('sample') : ''}`, act('ren', 'edit', 'Rename') + act('dup', 'dup', 'Duplicate') + del('t' + x.id), `data-t="${x.id}"`)).join('') || '<p class="lib-note">No topics yet. A topic is a list of scenes you step through.</p>'}
         ${sample ? '<p class="lib-note">The sample topics show what scenes can do. Edit or delete them freely.</p>' : ''}
       </section>
-      ${t ? `<section class="lib-s"><h3><span>${tx('Scenes in “{0}”', `<span translate="no">${esc(t.name)}</span>`)}</span>${t.scenes.length ? `<button class="ib" data-a="overview" title="All scenes (⇧O)" aria-label="Scene overview">${icon('grid')}</button>` : ''}</h3>
+      ${t ? `<section class="lib-s"><h3><span>${tx('Scenes in “{0}”', `<span translate="no">${esc(t.name)}</span>`)}</span>${t.scenes.length ? `<span class="h-acts"><button class="ib" data-a="handout" title="Export handout: one page per scene, print or save as PDF" aria-label="Export handout">${icon('print')}</button><button class="ib" data-a="overview" title="All scenes (⇧O)" aria-label="Scene overview">${icon('grid')}</button></span>` : ''}</h3>
         ${t.scenes.length ? `<div class="sgrid" role="list" aria-label="Scenes">${t.scenes.map((s, i) => {
           const on = i === App.sceneIdx, kinds = (s.panes || []).slice(0, LAYOUTS[s.layout]?.n || 1).map(p => TYPE_META[p.type === 'board' && p.bg === 'pitch' ? 'pitch' : p.type]?.name).filter(Boolean).map(n => tx(n)).join(', ');
           return `<div class="scard${on ? ' on' : ''}" role="listitem" data-s="${i}">
@@ -2773,6 +2780,7 @@ const Library = {
       if (performance.now() - (this.dragEnd || 0) < 400) return; /* the click that ends a drag */
       if (a === 'close') return this.toggle(false);
       if (a === 'overview') return Overview.open();
+      if (a === 'handout') return Handout.print();
       if (a === 'newTopic') { const t = Topics.create('New topic'); App.topicId = t.id; App.sceneIdx = -1; this.editing = t.id; Dock.sync(); return this.render(); }
       if (a === 'capture') return captureScene(false); if (a === 'update') return captureScene(true);
       if (a === 'addFiles') return pickFiles(); if (a === 'export') return exportLibrary();
@@ -3165,6 +3173,32 @@ function flyMenu(anchor, i) {
     v => { setSceneFly(i, v); toast(tx('Scene {0}: {1}', i + 1, tx(FLY_NAMES[v]))); });
 }
 
+/* ---------- handout: the topic printed, one page per scene (thumbnail, name, notes); the browser's Print saves it as PDF ---------- */
+const Handout = {
+  async build(t = Topics.cur()) {
+    let h = $('#handout'); if (!h) { h = document.createElement('div'); h.id = 'handout'; document.body.appendChild(h); }
+    const n = t.scenes.length, urls = await Promise.all(t.scenes.map(s => Thumbs.url(s.id)));
+    h.innerHTML = t.scenes.map((s, i) => `<section class="ho-p">
+      <header><span translate="no">${esc(t.name)}</span><span>${esc(tx('Scene {0} of {1}', i + 1, n))}</span></header>
+      <div class="ho-th${urls[i] ? '' : ' ph'}">${urls[i] ? `<img src="${urls[i]}" alt="">` : sceneGlyph(s)}</div>
+      <h2 translate="no">${esc(s.name)}</h2>
+      ${s.notes?.trim() ? `<div class="ho-n" translate="no">${esc(s.notes.trim())}</div>` : ''}
+    </section>`).join('');
+    await Promise.all($$('img', h).map(i => i.decode().catch(() => { })));
+    return h;
+  },
+  async print(t = Topics.cur()) {
+    if (!t) return toast('Open a topic first');
+    if (!t.scenes.length) return toast('This topic has no scenes yet');
+    await this.build(t);
+    const done = () => { document.body.classList.remove('printing'); $('#handout')?.replaceChildren(); window.removeEventListener('afterprint', done); };
+    document.body.classList.add('printing'); window.addEventListener('afterprint', done);
+    const miss = t.scenes.filter(s => !Thumbs.urls.has(s.id)).length;
+    if (miss) toast(txn(miss, '1 scene has no picture yet; show it once to make one', '{0} scenes have no picture yet; show them once to make one'));
+    try { window.print(); } catch (e) { done(); toast('Printing is blocked here'); }
+  }
+};
+
 /* 75-presenter.js */
 /* ---------- speaker notes: plain text on each scene (scene.notes, optional) ---------- */
 const Notes = {
@@ -3497,5 +3531,5 @@ async function checkNet() {
 }
 if (IS_PRESENTER) PresenterWin.boot(); else boot();
 
-window.Stage = { App, Topics, I18n, tx, txn, worldFC, bordersFC, goScene, setLayout, stepScene, Palette, Library, Ink, Notes, Presenter, PresenterWin, importLibrary, parseGeo, fileYear, densify, GeoFiles, Thumbs, Overview, FileDB, Facts, Theme, ESRI_IMG, moveScene, duplicateScene, deleteScene, deleteTopic, setSceneFly };
+window.Stage = { App, Topics, I18n, tx, txn, worldFC, bordersFC, goScene, setLayout, stepScene, Palette, Library, Ink, Notes, Presenter, PresenterWin, importLibrary, parseGeo, fileYear, densify, GeoFiles, Thumbs, Overview, FileDB, Facts, Theme, ESRI_IMG, moveScene, duplicateScene, deleteScene, deleteTopic, setSceneFly, Handout };
 })();

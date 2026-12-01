@@ -6,7 +6,7 @@ Needs: pip install playwright && playwright install chromium   (or set CHROME=/p
 All outside services (Wikipedia, Photon, Nominatim, Commons, map tiles) are mocked in mocks.py,
 so the run is offline and repeatable. Screenshots land in tests/out/ for a visual check.
 """
-import asyncio, base64, json, os, subprocess, sys, time
+import asyncio, base64, json, os, re, subprocess, sys, time
 from pathlib import Path
 from playwright.async_api import async_playwright
 
@@ -299,6 +299,49 @@ async def flight(b):
     await ctx.close()
 
 
+async def handout(b):
+    """Export handout: Library button builds a print view, one page per scene (thumbnail or layout glyph, name, notes), then calls print"""
+    ctx = await b.new_context(viewport={'width': 1600, 'height': 900}); await ctx.route('**/*', route); ctx.set_default_timeout(120000)
+    pg = await ctx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append(f'PAGEERROR {e}'))
+    await pg.goto(URL); await pg.wait_for_timeout(3000)
+    await pg.evaluate("""(async () => { const S = Stage;
+        const t = { id: 'tho', name: 'Danube <trip>', scenes: [0, 1, 2].map(i => ({ id: 'sho' + i, name: 'Stop ' + (i + 1), layout: i ? 'two' : 'one', ratios: {}, panes: [{ type: 'note', text: 'x' }, { type: 'empty' }, { type: 'empty' }] })) };
+        t.scenes[0].notes = 'Vienna first.\\nThen <b>Budapest</b>.'; t.scenes[2].notes = '  ';
+        S.App.topics.unshift(t); S.Topics.save(); S.Topics.open('tho', 0);
+        const cv = document.createElement('canvas'); cv.width = 320; cv.height = 180; const c = cv.getContext('2d'); c.fillStyle = '#0a84ff'; c.fillRect(0, 0, 320, 180);
+        await S.Thumbs.put('sho0', await new Promise(r => cv.toBlob(r, 'image/jpeg', .8)));
+        window._printed = 0; window.print = () => { window._printed++; }; })()""")
+    await pg.wait_for_timeout(1200)
+    await pg.keyboard.press('b'); await pg.wait_for_timeout(500)
+    check(await pg.evaluate("!!document.querySelector('#lib [data-a=handout]')?.title"), 'handout: the Library scenes header has an Export handout button')
+    await pg.click('#lib [data-a=handout]'); await pg.wait_for_timeout(600)
+    r = await pg.evaluate("""(() => { const h = document.querySelector('#handout'), ps = [...h.querySelectorAll('.ho-p')];
+        return { printed: window._printed, cls: document.body.classList.contains('printing'), n: ps.length,
+          names: ps.map(p => p.querySelector('h2').textContent), heads: ps.map(p => p.querySelector('header').textContent),
+          notes: ps.map(p => p.querySelector('.ho-n')?.textContent ?? null), imgs: ps.map(p => !!p.querySelector('img')), glyphs: ps.map(p => !!p.querySelector('.ph-g')),
+          screen: getComputedStyle(h).display }; })()""")
+    check(r['printed'] == 1 and r['cls'] and r['n'] == 3, f'handout: one page per scene and print is called {r["printed"]} {r["cls"]} {r["n"]}')
+    check(r['names'] == ['Stop 1', 'Stop 2', 'Stop 3'] and r['heads'][1] == 'Danube <trip>Scene 2 of 3', f'handout: scene names and a header with topic and page {r["names"]} {r["heads"][1]}')
+    check(r['notes'] == ['Vienna first.\nThen <b>Budapest</b>.', None, None], f'handout: notes as plain text, blank notes left out {r["notes"]}')
+    check(r['imgs'] == [True, False, False] and r['glyphs'] == [False, True, True], f'handout: thumbnail when there is one, the layout glyph otherwise {r["imgs"]} {r["glyphs"]}')
+    check(r['screen'] == 'none', 'handout: the print view stays hidden on screen')
+    await pg.emulate_media(media='print'); await pg.screenshot(path=str(OUT / 'handout_print.png'), full_page=True)
+    vis = await pg.evaluate("[getComputedStyle(document.querySelector('#handout')).display, getComputedStyle(document.querySelector('#stage')).display, getComputedStyle(document.querySelector('#dock')).display]")
+    check(vis == ['block', 'none', 'none'], f'handout: in print only the handout shows {vis}')
+    pdf = await pg.pdf(format='A4', print_background=True); (OUT / 'handout.pdf').write_bytes(pdf)
+    pages = len(re.findall(rb'/Type\s*/Page[^s]', pdf))
+    check(pages == 3, f'handout: the PDF has one page per scene ({pages})')
+    await pg.emulate_media(media='screen')
+    await pg.evaluate("dispatchEvent(new Event('afterprint'))"); await pg.wait_for_timeout(200)
+    check(await pg.evaluate("!document.body.classList.contains('printing') && !document.querySelector('#handout').children.length"), 'handout: after printing the view is cleared')
+    # a topic without scenes says so instead of printing
+    await pg.evaluate("Stage.App.topics.unshift({id: 'tho0', name: 'Empty', scenes: []}); Stage.Handout.print(Stage.App.topics[0])"); await pg.wait_for_timeout(300)
+    check(await pg.evaluate("window._printed === 1 && document.querySelector('#toast').textContent.includes('no scenes')"), 'handout: an empty topic shows a note and does not print')
+    check(not errs, 'handout: no page errors' + ('' if not errs else ': ' + '; '.join(errs[:3])))
+    await ctx.close()
+
+
 async def follow(b):
     """Follow on a route: right-click a route for its menu; the camera travels from start to end, turning with it; Esc or a drag stops it"""
     ctx = await b.new_context(viewport={'width': 1600, 'height': 900}); await ctx.route('**/*', route); ctx.set_default_timeout(120000)
@@ -374,6 +417,8 @@ async def main():
             await years(b); await b.close(); return
         if os.environ.get('ONLY') == 'flight':
             await flight(b); await b.close(); return
+        if os.environ.get('ONLY') == 'handout':
+            await handout(b); await b.close(); return
         if os.environ.get('ONLY') == 'follow':
             await follow(b); await b.close(); return
         pg = await ctx.new_page()
@@ -881,6 +926,7 @@ async def main():
         await years(b)
         await follow(b)
         await flight(b)
+        await handout(b)
         await b.close()
 
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '--directory', str(ROOT / 'docs')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

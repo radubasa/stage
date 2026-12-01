@@ -186,5 +186,10 @@ const STR_RO = {
   'Scene': 'Scenă', '# A clear title\n- One idea per line\n- **Bold** what matters\n- ==Highlight== the punchline': '# Un titlu clar\n- O idee pe rând\n- **Îngroașă** ce contează\n- ==Evidențiază== ideea principală',
   'This scene': 'Această scenă', 'Scene {0}: {1}': 'Scena {0}: {1}', 'Scene {0}: {1}, current': 'Scena {0}: {1}, cea curentă', 'Scene {0} of {1}': 'Scena {0} din {1}',
   'Flight: slow': 'Zbor: lent', 'Flight: normal': 'Zbor: normal', 'Flight: cut': 'Zbor: salt direct', 'How maps reach this scene': 'Cum ajung hărțile la această scenă',
-  'Slow flight': 'Zbor lent', 'Normal flight': 'Zbor normal', 'Cut (no flight)': 'Salt direct (fără zbor)'
+  'Slow flight': 'Zbor lent', 'Normal flight': 'Zbor normal', 'Cut (no flight)': 'Salt direct (fără zbor)',
+  'Export handout': 'Exportă materialul', 'Export handout: one page per scene, print or save as PDF': 'Exportă materialul: o pagină pe scenă, de tipărit sau salvat ca PDF',
+  'One page per scene with its picture and notes; print or save as PDF': 'O pagină pe scenă, cu imaginea și notițele ei; de tipărit sau salvat ca PDF',
+  'Open a topic first': 'Deschide mai întâi un subiect', 'This topic has no scenes yet': 'Subiectul acesta nu are încă scene', 'Printing is blocked here': 'Tipărirea este blocată aici',
+  '1 scene has no picture yet; show it once to make one': 'O scenă nu are încă imagine; arat-o o dată ca să se facă',
+  '{0} scenes have no picture yet; show them once to make one': '{0} scene nu au încă imagine; arată-le o dată ca să se facă'
 };

@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Stage</title>
 
-<link rel="stylesheet" href="vendor/maplibre-gl.css?v=7a5809bcb2">
+<link rel="stylesheet" href="vendor/maplibre-gl.css?v=1149957af3">
 <style>
 @font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(vendor/inter.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(vendor/inter-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
@@ -152,6 +152,25 @@ kbd{font:600 12.5px/1.3 var(--font);display:inline-block;padding:2px 6px;border-
 .lib-s{margin-top:14px}
 .lib-s h3{display:flex;align-items:center;justify-content:space-between;margin:0;padding:4px 10px;font-size:13px;font-weight:600;color:var(--ink-2)}
 .lib-s h3 .ib{width:32px;height:32px}
+.lib-s h3 .h-acts{display:flex;gap:2px}
+/* handout: printed only (Library → Export handout); one page per scene on white paper */
+#handout{display:none}
+@media print{
+  @page{margin:14mm}
+  html,body{height:auto;overflow:visible;background:#fff!important;color:#1c1c1e}
+  body.printing>:not(#handout){display:none!important}
+  body.printing #handout{display:block}
+  .ho-p{break-after:page;page-break-after:always;font:11pt/1.5 var(--font);color:#1c1c1e}
+  .ho-p:last-child{break-after:auto;page-break-after:auto}
+  .ho-p header{display:flex;justify-content:space-between;gap:12px;padding-bottom:6px;margin-bottom:12px;border-bottom:.5pt solid #c7c7cc;font-size:9pt;color:#6e6e73}
+  .ho-th{border-radius:8px;overflow:hidden;background:#050506;break-inside:avoid;display:flex;align-items:center;justify-content:center;aspect-ratio:16/9}
+  .ho-th img{display:block;width:100%;height:100%;object-fit:contain;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .ho-th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .ho-th.ph{background:#f2f2f7;border:.5pt solid #d1d1d6}
+  .ho-th .ph-g{width:12%;height:auto;fill:none;stroke:#aeaeb2;stroke-width:1.2}
+  .ho-p h2{margin:16px 0 6px;font-size:17pt;font-weight:600;letter-spacing:-.01em}
+  .ho-n{white-space:pre-wrap;overflow-wrap:anywhere;color:#3a3a3c}
+}
 .row{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 6px 4px 10px;border-radius:12px;cursor:pointer}
 .row:hover{background:var(--hover)}.row.on{background:var(--press)}
 .row .n{width:22px;color:var(--ink-3);font-variant-numeric:tabular-nums;font-size:13px;flex:none;text-align:right}
@@ -519,9 +538,9 @@ body.pv{overflow:auto}
 <input type="file" id="fileIn" multiple accept=".pdf,image/*,video/*,audio/*,.json,.geojson,.topojson,.kml">
 <input type="file" id="importIn" accept=".json,application/json">
 
-<script src="vendor/maplibre-gl.js?v=7a5809bcb2"></script>
-<script src="vendor/topojson-client.min.js?v=7a5809bcb2"></script>
-<script src="data/world.js?v=7a5809bcb2"></script>
-<script src="app.js?v=7a5809bcb2"></script>
+<script src="vendor/maplibre-gl.js?v=1149957af3"></script>
+<script src="vendor/topojson-client.min.js?v=1149957af3"></script>
+<script src="data/world.js?v=1149957af3"></script>
+<script src="app.js?v=1149957af3"></script>
 </body>
 </html>
