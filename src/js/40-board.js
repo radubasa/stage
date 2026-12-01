@@ -134,7 +134,7 @@ VIEWS.board = class {
   paintBg() {
     const b = this.bgc, c = b.getContext('2d'), bg = BOARD_BGS[this.st.bg]; if (!this.s) return;
     b.width = this.cv.width; b.height = this.cv.height;
-    c.setTransform(this.d, 0, 0, this.d, 0, 0); c.fillStyle = bg.fill; c.fillRect(0, 0, this.W, this.H);
+    c.setTransform(this.d, 0, 0, this.d, 0, 0); c.fillStyle = this.st.bg === 'pitch' && Theme.dark() ? '#1a4b2c' : bg.fill; c.fillRect(0, 0, this.W, this.H);
     c.translate(this.ox, this.oy); c.scale(this.s, this.s);
     const span = (step, f) => { for (let x = -Math.ceil(this.ox / this.s / step) * step; x <= BW + this.ox / this.s; x += step) f(x); };
     const T = this.st.bg;
@@ -175,8 +175,9 @@ VIEWS.board = class {
   handle(s) { if (s.t === 'line' || s.t === 'sarrow') return s.p[1]; const [x, y, w, h] = itemBox(s); return [x + w + 10, y + h + 10]; }
   drawPitch(c) {
     const X = m => PX0 + m * PS, Y = m => PY0 + m * PS;
-    for (let i = -20; i < 34; i++) { c.fillStyle = i % 2 ? '#2c8748' : '#329651'; c.fillRect(X(i * 7.5), -1200, 7.5 * PS + .5, 3400); }
-    c.strokeStyle = 'rgba(255,255,255,.88)'; c.lineWidth = 3.2; c.fillStyle = 'rgba(255,255,255,.9)';
+    const dk = Theme.dark(); /* dark: a night pitch, calmer on a dark stage */
+    for (let i = -20; i < 34; i++) { c.fillStyle = dk ? (i % 2 ? '#184528' : '#1c4f2e') : (i % 2 ? '#2c8748' : '#329651'); c.fillRect(X(i * 7.5), -1200, 7.5 * PS + .5, 3400); }
+    c.strokeStyle = dk ? 'rgba(255,255,255,.62)' : 'rgba(255,255,255,.88)'; c.lineWidth = 3.2; c.fillStyle = dk ? 'rgba(255,255,255,.66)' : 'rgba(255,255,255,.9)';
     const R = (x, y, w, h) => c.strokeRect(X(x), Y(y), w * PS, h * PS);
     R(0, 0, 105, 68); c.beginPath(); c.moveTo(X(52.5), Y(0)); c.lineTo(X(52.5), Y(68)); c.stroke();
     c.beginPath(); c.arc(X(52.5), Y(34), 9.15 * PS, 0, 7); c.stroke();

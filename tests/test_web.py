@@ -229,6 +229,29 @@ async def main():
         check('search' in kinds, 'Shift+Enter opens a web search pane')
         await pg.screenshot(path=str(OUT / 'search.png'))
 
+        # appearance: Library > Appearance switches Wikipedia, search, notes and the football pitch between light and dark (per device)
+        await pg.evaluate("""(() => { const ps = Stage.App.panes, si = ps.findIndex(p => p.kind() === 'search'), o = [0, 1, 2].filter(i => i !== si);
+            ps[o[0]].set({type:'wiki',lang:'en',title:'Ottoman Empire',scroll:0,z:1}); ps[o[1]].set({type:'board',bg:'pitch',strokes:[]}); Stage.setLayout('three'); })()"""); await pg.wait_for_timeout(1500)
+        pitchPx = """(() => { const v = Stage.App.panes.find(p => p.kind() === 'pitch').view, c = v.cv; return [...c.getContext('2d').getImageData(Math.round(c.width / 2) + 40, Math.round(c.height / 2) + 60, 1, 1).data].slice(0, 3); })()"""
+        bgOf = "(sel => getComputedStyle(document.querySelector(sel)).backgroundColor)"
+        await pg.evaluate("Stage.Theme.set('light')"); await pg.wait_for_timeout(300)
+        lt = await pg.evaluate(f"[document.documentElement.dataset.paper, {bgOf}('.wiki'), {bgOf}('.search'), {pitchPx}]")
+        await pg.evaluate("Stage.Library.toggle(true)"); await pg.wait_for_timeout(700)
+        await pg.select_option('#lib select[data-a=theme]', 'dark'); await pg.wait_for_timeout(400)
+        dk = await pg.evaluate(f"[document.documentElement.dataset.paper, {bgOf}('.wiki'), {bgOf}('.search'), {pitchPx}, localStorage.getItem('stage.theme')]")
+        await pg.evaluate("Stage.Library.toggle(false)"); await pg.wait_for_timeout(700)
+        await pg.screenshot(path=str(OUT / 'dark_paper.png'))
+        check(lt[0] == 'light' and dk[0] == 'dark' and lt[1] != dk[1] and lt[2] != dk[2] and dk[4] == '"dark"', f'Appearance switch turns Wikipedia and search dark and remembers it ({lt[:3]} -> {dk[:3]})')
+        check(sum(dk[3]) < sum(lt[3]) - 60 and dk[3][1] > dk[3][0], f'football pitch repaints as a darker green ({lt[3]} -> {dk[3]})')
+        await pg.evaluate("Stage.App.panes.find(p => p.kind() === 'pitch').set({type:'note',text:'# Light note\\n- one'})"); await pg.wait_for_timeout(400)
+        nd = await pg.evaluate("getComputedStyle(document.querySelector('.note')).color")
+        await pg.evaluate("Stage.Theme.set('light')"); await pg.wait_for_timeout(300)
+        nl = await pg.evaluate("getComputedStyle(document.querySelector('.note')).color")
+        await pg.screenshot(path=str(OUT / 'light_note.png'))
+        check(nd != nl and nl.startswith('rgb(29'), f'note turns light with dark text in light mode ({nd} -> {nl})')
+        sat = await pg.evaluate('Stage.ESRI_IMG')
+        check('blankTile=false' in sat, 'Esri imagery asks for 404s instead of "Map data not yet available" tiles')
+
         # whiteboard tools
         await pg.keyboard.press('1'); await pg.wait_for_timeout(700)
         await pg.evaluate("Stage.App.panes[0].set({type:'board',bg:'white',strokes:[]})"); await pg.wait_for_timeout(400)

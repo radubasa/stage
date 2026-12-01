@@ -211,6 +211,7 @@ const Library = {
       <section class="lib-s"><h3>Files <button class="ib" data-a="addFiles" title="Add files">${icon('plus')}</button></h3>
         ${files.map(f => row('', null, f.name, `${fileKind(f).toUpperCase()} · ${fmtSize(f.size)}`, del('f' + f.id), `data-f="${f.id}"`)).join('') || '<p class="lib-note">Drop PDFs, images or videos anywhere on the stage. They are kept in this browser.</p>'}
       </section>
+      <section class="lib-s"><h3>Appearance</h3><select data-a="theme" aria-label="Appearance" title="Light or dark Wikipedia, search, notes and football pitch">${[['auto', 'Automatic (follows the system)'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => `<option value="${k}"${k === Theme.mode ? ' selected' : ''}>${n}</option>`).join('')}</select><p class="lib-note">Wikipedia, search results, notes and the football pitch.</p></section>
       <section class="lib-s"><h3>Wikipedia language</h3><select data-a="lang" aria-label="Wikipedia language">${WIKI_LANGS.map(([k, n]) => `<option value="${k}"${k === App.lang ? ' selected' : ''}>${n}</option>`).join('')}</select></section>
       <section class="lib-s"><h3>App</h3>${DESKTOP ? '<p class="lib-note">You are using the Stage app for Windows. Web pages and DuckDuckGo open inside panes.</p>' : Install.ready ? `<div class="btns"><button class="btn blue" data-a="install">${icon('import')}Install Stage as an app</button></div><p class="lib-note">Adds Stage to your Start menu or home screen, in its own window.</p>` : Install.standalone() ? '<p class="lib-note">Stage is installed as an app on this device.</p>' : `<p class="lib-note">To install: in Edge or Chrome use the install icon in the address bar; on iPhone use Share → Add to Home Screen.</p>`}</section>
       <section class="lib-s"><h3>Backup and sharing</h3><div class="btns"><button class="btn" data-a="export">${icon('export')}Export topics</button><button class="btn" data-a="import">${icon('import')}Import</button></div><p class="lib-note">Topics are saved in this browser automatically. Export makes a .json file you can keep, edit or open on another computer; files are not inside it.</p></section>
@@ -223,7 +224,7 @@ const Library = {
   },
   init() {
     const L = $('#lib');
-    L.addEventListener('change', e => { if (e.target.dataset.a === 'lang') { App.lang = e.target.value; store.set('lang', App.lang); toast('New Wikipedia panes and search use ' + e.target.selectedOptions[0].text); } });
+    L.addEventListener('change', e => { if (e.target.dataset.a === 'theme') Theme.set(e.target.value); if (e.target.dataset.a === 'lang') { App.lang = e.target.value; store.set('lang', App.lang); toast('New Wikipedia panes and search use ' + e.target.selectedOptions[0].text); } });
     initSceneDrag(L);
     L.addEventListener('pointerdown', () => { this.kbd = false; }, true);
     /* scene cards: arrows move between them, Alt + arrows move the scene itself */

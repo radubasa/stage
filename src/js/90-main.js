@@ -3,7 +3,7 @@ const SITE = 'https://radubasa.github.io/stage/';
 function boot() {
   const stage = $('#stage');
   App.panes = [0, 1, 2].map(i => { const p = new PaneHost(i); stage.append(p.el); return p; });
-  App.lang = store.get('lang', 'en');
+  App.lang = store.get('lang', 'en'); Theme.init();
   App.topics = store.get('topics', null);
   const first = !App.topics; if (first) { App.topics = sampleTopics(); Topics.save(); }
   if (!IS_MAC) { $$('#help kbd, .empty kbd').forEach(k => k.textContent = k.textContent.replace('⌘', 'Ctrl+')); $$('[title]').forEach(n => n.title = n.title.replace(/⌘/g, 'Ctrl+')); }

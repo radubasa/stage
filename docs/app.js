@@ -97,6 +97,17 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('stage.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('stage.' + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 };
+/* Appearance of the paper surfaces (Wikipedia, search, note, football pitch): auto follows the system; per device, not per scene */
+const Theme = {
+  mode: 'auto', mq: matchMedia('(prefers-color-scheme: dark)'),
+  dark() { return this.mode === 'dark' || (this.mode === 'auto' && this.mq.matches); },
+  init() { const m = store.get('theme', 'auto'); this.mode = ['auto', 'light', 'dark'].includes(m) ? m : 'auto'; this.mq.addEventListener?.('change', () => { if (this.mode === 'auto') this.apply(); }); this.apply(); },
+  set(m) { this.mode = m; store.set('theme', m); this.apply(); },
+  apply() {
+    const d = this.dark() ? 'dark' : 'light'; if (document.documentElement.dataset.paper === d) return; document.documentElement.dataset.paper = d;
+    (App.panes || []).forEach(p => { if (p.view?.type === 'board' && p.view.st.bg === 'pitch') { p.view.paintBg(); p.view.draw(); } });
+  }
+};
 /* Files live in this browser's IndexedDB (falls back to memory when blocked) */
 const FileDB = (() => {
   let dbp = null; const mem = new Map();
@@ -402,7 +413,7 @@ const saveLive = debounce(() => {
 /* 20-map.js */
 /* ---------- map / globe pane ---------- */
 const GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
-const ESRI_IMG = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const ESRI_IMG = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false';
 const ESRI_REF = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
 const DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 /* if Esri imagery is ever refused, switch to Sentinel-2 cloudless by EOX (also used in MapLibre's own globe example) */
@@ -567,7 +578,7 @@ VIEWS.map = class {
     const m = this.map;
     m.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
     let satErr = 0;
-    m.on('error', e => { if (e?.sourceId === 'sat' && !SAT_FALLBACK && NET.ok && navigator.onLine && this.st.style === 'satellite' && ++satErr > 6) { SAT_FALLBACK = true; this.swapStyle(); } });
+    m.on('error', e => { if (e?.sourceId === 'sat' && e.error?.status !== 404 && !SAT_FALLBACK && NET.ok && navigator.onLine && this.st.style === 'satellite' && ++satErr > 6) { SAT_FALLBACK = true; this.swapStyle(); } });
     m.on('style.load', () => this.onStyle());
     m.on('moveend', () => { this.fly = null; this.fixSize(); if (!this.orbiting) this.host.changed(); });
     /* MapLibre 5 swaps in a new camera object when a style loads (projection set-up). A flight that is already running keeps copying
@@ -1380,7 +1391,7 @@ VIEWS.board = class {
   paintBg() {
     const b = this.bgc, c = b.getContext('2d'), bg = BOARD_BGS[this.st.bg]; if (!this.s) return;
     b.width = this.cv.width; b.height = this.cv.height;
-    c.setTransform(this.d, 0, 0, this.d, 0, 0); c.fillStyle = bg.fill; c.fillRect(0, 0, this.W, this.H);
+    c.setTransform(this.d, 0, 0, this.d, 0, 0); c.fillStyle = this.st.bg === 'pitch' && Theme.dark() ? '#1a4b2c' : bg.fill; c.fillRect(0, 0, this.W, this.H);
     c.translate(this.ox, this.oy); c.scale(this.s, this.s);
     const span = (step, f) => { for (let x = -Math.ceil(this.ox / this.s / step) * step; x <= BW + this.ox / this.s; x += step) f(x); };
     const T = this.st.bg;
@@ -1421,8 +1432,9 @@ VIEWS.board = class {
   handle(s) { if (s.t === 'line' || s.t === 'sarrow') return s.p[1]; const [x, y, w, h] = itemBox(s); return [x + w + 10, y + h + 10]; }
   drawPitch(c) {
     const X = m => PX0 + m * PS, Y = m => PY0 + m * PS;
-    for (let i = -20; i < 34; i++) { c.fillStyle = i % 2 ? '#2c8748' : '#329651'; c.fillRect(X(i * 7.5), -1200, 7.5 * PS + .5, 3400); }
-    c.strokeStyle = 'rgba(255,255,255,.88)'; c.lineWidth = 3.2; c.fillStyle = 'rgba(255,255,255,.9)';
+    const dk = Theme.dark(); /* dark: a night pitch, calmer on a dark stage */
+    for (let i = -20; i < 34; i++) { c.fillStyle = dk ? (i % 2 ? '#184528' : '#1c4f2e') : (i % 2 ? '#2c8748' : '#329651'); c.fillRect(X(i * 7.5), -1200, 7.5 * PS + .5, 3400); }
+    c.strokeStyle = dk ? 'rgba(255,255,255,.62)' : 'rgba(255,255,255,.88)'; c.lineWidth = 3.2; c.fillStyle = dk ? 'rgba(255,255,255,.66)' : 'rgba(255,255,255,.9)';
     const R = (x, y, w, h) => c.strokeRect(X(x), Y(y), w * PS, h * PS);
     R(0, 0, 105, 68); c.beginPath(); c.moveTo(X(52.5), Y(0)); c.lineTo(X(52.5), Y(68)); c.stroke();
     c.beginPath(); c.arc(X(52.5), Y(34), 9.15 * PS, 0, 7); c.stroke();
@@ -2149,6 +2161,7 @@ const Library = {
       <section class="lib-s"><h3>Files <button class="ib" data-a="addFiles" title="Add files">${icon('plus')}</button></h3>
         ${files.map(f => row('', null, f.name, `${fileKind(f).toUpperCase()} · ${fmtSize(f.size)}`, del('f' + f.id), `data-f="${f.id}"`)).join('') || '<p class="lib-note">Drop PDFs, images or videos anywhere on the stage. They are kept in this browser.</p>'}
       </section>
+      <section class="lib-s"><h3>Appearance</h3><select data-a="theme" aria-label="Appearance" title="Light or dark Wikipedia, search, notes and football pitch">${[['auto', 'Automatic (follows the system)'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => `<option value="${k}"${k === Theme.mode ? ' selected' : ''}>${n}</option>`).join('')}</select><p class="lib-note">Wikipedia, search results, notes and the football pitch.</p></section>
       <section class="lib-s"><h3>Wikipedia language</h3><select data-a="lang" aria-label="Wikipedia language">${WIKI_LANGS.map(([k, n]) => `<option value="${k}"${k === App.lang ? ' selected' : ''}>${n}</option>`).join('')}</select></section>
       <section class="lib-s"><h3>App</h3>${DESKTOP ? '<p class="lib-note">You are using the Stage app for Windows. Web pages and DuckDuckGo open inside panes.</p>' : Install.ready ? `<div class="btns"><button class="btn blue" data-a="install">${icon('import')}Install Stage as an app</button></div><p class="lib-note">Adds Stage to your Start menu or home screen, in its own window.</p>` : Install.standalone() ? '<p class="lib-note">Stage is installed as an app on this device.</p>' : `<p class="lib-note">To install: in Edge or Chrome use the install icon in the address bar; on iPhone use Share → Add to Home Screen.</p>`}</section>
       <section class="lib-s"><h3>Backup and sharing</h3><div class="btns"><button class="btn" data-a="export">${icon('export')}Export topics</button><button class="btn" data-a="import">${icon('import')}Import</button></div><p class="lib-note">Topics are saved in this browser automatically. Export makes a .json file you can keep, edit or open on another computer; files are not inside it.</p></section>
@@ -2161,7 +2174,7 @@ const Library = {
   },
   init() {
     const L = $('#lib');
-    L.addEventListener('change', e => { if (e.target.dataset.a === 'lang') { App.lang = e.target.value; store.set('lang', App.lang); toast('New Wikipedia panes and search use ' + e.target.selectedOptions[0].text); } });
+    L.addEventListener('change', e => { if (e.target.dataset.a === 'theme') Theme.set(e.target.value); if (e.target.dataset.a === 'lang') { App.lang = e.target.value; store.set('lang', App.lang); toast('New Wikipedia panes and search use ' + e.target.selectedOptions[0].text); } });
     initSceneDrag(L);
     L.addEventListener('pointerdown', () => { this.kbd = false; }, true);
     /* scene cards: arrows move between them, Alt + arrows move the scene itself */
@@ -2850,7 +2863,7 @@ const SITE = 'https://radubasa.github.io/stage/';
 function boot() {
   const stage = $('#stage');
   App.panes = [0, 1, 2].map(i => { const p = new PaneHost(i); stage.append(p.el); return p; });
-  App.lang = store.get('lang', 'en');
+  App.lang = store.get('lang', 'en'); Theme.init();
   App.topics = store.get('topics', null);
   const first = !App.topics; if (first) { App.topics = sampleTopics(); Topics.save(); }
   if (!IS_MAC) { $$('#help kbd, .empty kbd').forEach(k => k.textContent = k.textContent.replace('⌘', 'Ctrl+')); $$('[title]').forEach(n => n.title = n.title.replace(/⌘/g, 'Ctrl+')); }
@@ -2890,5 +2903,5 @@ async function checkNet() {
 }
 if (IS_PRESENTER) PresenterWin.boot(); else boot();
 
-window.Stage = { App, Topics, worldFC, bordersFC, goScene, setLayout, stepScene, Palette, Library, Ink, Notes, Presenter, PresenterWin, importLibrary, Thumbs, Overview, FileDB, Facts, moveScene, duplicateScene, deleteScene, deleteTopic };
+window.Stage = { App, Topics, worldFC, bordersFC, goScene, setLayout, stepScene, Palette, Library, Ink, Notes, Presenter, PresenterWin, importLibrary, Thumbs, Overview, FileDB, Facts, Theme, ESRI_IMG, moveScene, duplicateScene, deleteScene, deleteTopic };
 })();

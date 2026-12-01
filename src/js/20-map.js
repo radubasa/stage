@@ -1,6 +1,6 @@
 /* ---------- map / globe pane ---------- */
 const GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
-const ESRI_IMG = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const ESRI_IMG = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false';
 const ESRI_REF = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
 const DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 /* if Esri imagery is ever refused, switch to Sentinel-2 cloudless by EOX (also used in MapLibre's own globe example) */
@@ -165,7 +165,7 @@ VIEWS.map = class {
     const m = this.map;
     m.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
     let satErr = 0;
-    m.on('error', e => { if (e?.sourceId === 'sat' && !SAT_FALLBACK && NET.ok && navigator.onLine && this.st.style === 'satellite' && ++satErr > 6) { SAT_FALLBACK = true; this.swapStyle(); } });
+    m.on('error', e => { if (e?.sourceId === 'sat' && e.error?.status !== 404 && !SAT_FALLBACK && NET.ok && navigator.onLine && this.st.style === 'satellite' && ++satErr > 6) { SAT_FALLBACK = true; this.swapStyle(); } });
     m.on('style.load', () => this.onStyle());
     m.on('moveend', () => { this.fly = null; this.fixSize(); if (!this.orbiting) this.host.changed(); });
     /* MapLibre 5 swaps in a new camera object when a style loads (projection set-up). A flight that is already running keeps copying

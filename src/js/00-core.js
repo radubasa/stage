@@ -95,6 +95,17 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('stage.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('stage.' + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 };
+/* Appearance of the paper surfaces (Wikipedia, search, note, football pitch): auto follows the system; per device, not per scene */
+const Theme = {
+  mode: 'auto', mq: matchMedia('(prefers-color-scheme: dark)'),
+  dark() { return this.mode === 'dark' || (this.mode === 'auto' && this.mq.matches); },
+  init() { const m = store.get('theme', 'auto'); this.mode = ['auto', 'light', 'dark'].includes(m) ? m : 'auto'; this.mq.addEventListener?.('change', () => { if (this.mode === 'auto') this.apply(); }); this.apply(); },
+  set(m) { this.mode = m; store.set('theme', m); this.apply(); },
+  apply() {
+    const d = this.dark() ? 'dark' : 'light'; if (document.documentElement.dataset.paper === d) return; document.documentElement.dataset.paper = d;
+    (App.panes || []).forEach(p => { if (p.view?.type === 'board' && p.view.st.bg === 'pitch') { p.view.paintBg(); p.view.draw(); } });
+  }
+};
 /* Files live in this browser's IndexedDB (falls back to memory when blocked) */
 const FileDB = (() => {
   let dbp = null; const mem = new Map();
