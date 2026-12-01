@@ -3,7 +3,7 @@ const SITE = 'https://radubasa.github.io/stage/';
 function boot() {
   const stage = $('#stage');
   App.panes = [0, 1, 2].map(i => { const p = new PaneHost(i); stage.append(p.el); return p; });
-  App.lang = store.get('lang', 'en'); Theme.init();
+  App.lang = store.get('lang', 'en'); Theme.init(); I18n.init();
   App.topics = store.get('topics', null);
   const first = !App.topics; if (first) { App.topics = sampleTopics(); Topics.save(); }
   if (!IS_MAC) { $$('#help kbd, .empty kbd').forEach(k => k.textContent = k.textContent.replace('⌘', 'Ctrl+')); $$('[title]').forEach(n => n.title = n.title.replace(/⌘/g, 'Ctrl+')); }
@@ -24,7 +24,7 @@ function boot() {
   ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, e => { Idle.over = !!e.target?.closest?.('.chrome,.menu,.sugg'); Idle.poke(); }, { passive: true }));
   Idle.poke();
   const touch = matchMedia('(pointer: coarse)').matches;
-  if (first) setTimeout(() => toast(touch ? 'Welcome. Tap › in the bar below to step through the sample topic' : `Welcome. Press → to step through the sample, ${MOD}K to search, ? for shortcuts`, 5200), 900);
+  if (first) setTimeout(() => toast(touch ? 'Welcome. Tap › in the bar below to step through the sample topic' : tx('Welcome. Press → to step through the sample, ⌘K to search, ? for shortcuts'), 5200), 900);
   DESKTOP?.onOpenUrl?.(u => openUrl(u));
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !DESKTOP && !/claudeusercontent|claude\.ai/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => { });
   checkNet();
@@ -36,7 +36,7 @@ async function checkNet() {
   catch (e) { NET.ok = false; }
   if (!NET.ok || !libs) {
     const preview = libs && navigator.onLine && !DESKTOP && location.protocol === 'https:' && !/github\.io$/.test(location.hostname);
-    $('#bannerTxt').innerHTML = preview ? `This preview can’t reach the internet. Open the full app at <a href="${SITE}" target="_blank" rel="noopener">${SITE.replace('https://', '')}</a>` : libs ? 'Can’t reach the internet right now: satellite, street maps, search and Wikipedia are off until it’s back.' : 'No internet connection: maps, search and Wikipedia need one.';
+    $('#bannerTxt').innerHTML = preview ? `${tx('This preview can’t reach the internet. Open the full app at')} <a href="${SITE}" target="_blank" rel="noopener">${SITE.replace('https://', '')}</a>` : libs ? 'Can’t reach the internet right now: satellite, street maps, search and Wikipedia are off until it’s back.' : 'No internet connection: maps, search and Wikipedia need one.';
     $('#banner').classList.add('show'); document.body.classList.add('has-banner');
     App.panes.forEach(p => { p.view?.syncToolbar?.(); if (p.view?.type === 'map' && /atlas|night/.test(p.view.st.style)) p.view.swapStyle(); });
   }

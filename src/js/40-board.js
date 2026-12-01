@@ -387,7 +387,7 @@ VIEWS.board = class {
       if (a === 'undo') this.undo();
       if (a === 'clear') {
         if (this.tool === 'select' && this.deleteSel()) return;
-        if (!this.st.strokes.length) return; this.undoS.push({ k: 'clear', strokes: this.st.strokes }); this.st.strokes = []; this.sel = -1; this.draw(); this.host.changed(); toast(`Cleared · ${MOD}Z to undo`);
+        if (!this.st.strokes.length) return; this.undoS.push({ k: 'clear', strokes: this.st.strokes }); this.st.strokes = []; this.sel = -1; this.draw(); this.host.changed(); toast(tx('Cleared · ⌘Z to undo'));
       }
     });
     this.tb = tb; this.host.body.append(tb); this.syncToolbar();

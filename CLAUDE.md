@@ -86,6 +86,7 @@ npm run icons        # redraw assets/icons with Pillow
 
 ## Conventions
 
+- Interface language (`05-i18n.js`, `06-strings-ro.js`, Library → Language, `stage.ui` = en/ro): write UI text in English; in Romanian a MutationObserver translates every text node and `title`/`aria-label`/`placeholder` that exactly matches a key in `STR_RO` (a trailing ` (S)`, `…` or `:` is kept). Text with values goes through `tx('Moved “{0}” to position {1}', a, b)`, counts through `txn(n, '1 scene', '{0} scenes')` (adds Romanian "de" from 20). Outside or user text (articles, results, names, notes, pin labels) goes under `translate="no"`; editable fields are skipped. Mixed markup in the shell uses `data-i18n` (whole innerHTML is the key). Every new English string needs a Romanian line in `06-strings-ro.js`; the ro test fails on any UI text with a translation still showing in English. Switching reloads the page (`liveNow()` saves the stage first).
 - Appearance: `Theme` (`00-core.js`, Library → Appearance, `stage.theme` = auto/light/dark) sets `html[data-paper]`. Paper surfaces (wiki, search, note) use the `--p-*` tokens in the shell; canvases read `Theme.dark()` and get repainted in `Theme.apply()` (only the pitch so far). The chrome stays dark always.
 
 - One look everywhere: dark stage `#050506`, graphite glass (`.glass`), accent `#0a84ff`, Inter/SF type. Icons are stroke paths in `IP` (`00-core.js`, 24-unit grid), used through `icon(name)`.

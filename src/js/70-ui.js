@@ -5,7 +5,7 @@ const Topics = {
   create(name = 'New topic') { const t = { id: 't' + uid(), name, scenes: [] }; App.topics.unshift(t); this.save(); return t; },
   open(id, i = 0) { App.topicId = id; const t = this.cur(); App.sceneIdx = -1; if (t?.scenes.length) goScene(i); else { Dock.sync(); Library.render(); saveLive(); } }
 };
-function autoName() { const t = visiblePanes().map(p => p.view?.title?.()).filter(x => x && x !== 'Choose…'); return t[0] || 'Scene'; }
+function autoName() { const t = visiblePanes().map(p => p.view?.title?.()).filter(x => x && x !== 'Choose…'); return tx(t[0] || 'Scene'); }
 function captureScene(update = false) {
   let t = Topics.cur(); if (!t) { t = Topics.create('New topic'); App.topicId = t.id; App.sceneIdx = -1; }
   const old = t.scenes[App.sceneIdx];
@@ -13,7 +13,7 @@ function captureScene(update = false) {
   if (update && old?.notes) sc.notes = old.notes;
   if (update && old) t.scenes[App.sceneIdx] = sc; else { t.scenes.splice(App.sceneIdx + 1, 0, sc); App.sceneIdx++; }
   Topics.save(); Dock.sync(); Library.render(); Overview.render(); saveLive();
-  toast(update && old ? `Updated scene ${App.sceneIdx + 1}` : `Saved as scene ${App.sceneIdx + 1} of “${t.name}”`);
+  toast(update && old ? tx('Updated scene {0}', App.sceneIdx + 1) : tx('Saved as scene {0} of “{1}”', App.sceneIdx + 1, t.name));
   Thumbs.capture(sc.id);
 }
 function goScene(i, animate = true) {
@@ -35,7 +35,7 @@ function importLibrary(obj) {
   let list = Array.isArray(obj) ? obj : obj?.topics ? obj.topics : obj?.scenes ? [obj] : null;
   if (!list?.length) return toast('No topics found in that file');
   list = list.filter(t => t && Array.isArray(t.scenes)).map(t => ({ id: 't' + uid(), name: String(t.name || 'Imported topic'), scenes: t.scenes.filter(s => s && typeof s === 'object').map(s => { const o = { ...s, id: 's' + uid() }; if (typeof o.notes !== 'string' || !o.notes) delete o.notes; return o; }) }));
-  App.topics.unshift(...list); Topics.save(); Library.render(); toast(`Imported ${list.length} topic${list.length > 1 ? 's' : ''}`);
+  App.topics.unshift(...list); Topics.save(); Library.render(); toast(txn(list.length, 'Imported 1 topic', 'Imported {0} topics'));
 }
 function exportLibrary() {
   const data = JSON.stringify({ app: 'Stage', version: 1, exported: new Date().toISOString(), topics: App.topics }, null, 1);
@@ -82,8 +82,8 @@ const Dock = {
   },
   sync() {
     const t = Topics.cur(), b = $('#sceneBtn'); if (!b) return;
-    if (t) { const sc = t.scenes[App.sceneIdx]; $('b', b).textContent = sc ? sc.name : t.name; $('small', b).textContent = sc ? `${t.name} · ${App.sceneIdx + 1} of ${t.scenes.length}` : `${t.scenes.length} scene${t.scenes.length === 1 ? '' : 's'} · not on a scene`; }
-    else { $('b', b).textContent = 'Free stage'; $('small', b).textContent = 'No topic open'; }
+    if (t) { const sc = t.scenes[App.sceneIdx]; $('b', b).textContent = sc ? sc.name : t.name; $('small', b).textContent = sc ? `${t.name} · ${tx('{0} of {1}', App.sceneIdx + 1, t.scenes.length)}` : `${txn(t.scenes.length, '1 scene', '{0} scenes')} · ${tx('not on a scene')}`; }
+    else { $('b', b).textContent = tx('Free stage'); $('small', b).textContent = 'No topic open'; }
     $('[data-act=prev]').disabled = !t || App.sceneIdx <= 0; $('[data-act=next]').disabled = !t || App.sceneIdx >= (t?.scenes.length || 0) - 1;
     $$('#lays [data-lay]').forEach(x => x.classList.toggle('on', x.dataset.lay === App.layout && App.zoomed < 0));
     const lb = $('[data-act=layouts]'); if (lb) lb.innerHTML = `<svg viewBox="0 0 24 24" class="layg">${LAYOUT_GLYPH[App.layout]}</svg>`;
@@ -121,28 +121,28 @@ const Palette = {
   local(q) {
     const s = q.trim().toLowerCase(), out = [], has = x => !s || x.toLowerCase().includes(s);
     App.topics.forEach(t => {
-      if (has(t.name)) out.push({ g: 'Topics', icon: 'library', c: '#5e5ce6', t: t.name, d: `${t.scenes.length} scene${t.scenes.length === 1 ? '' : 's'}`, run: () => Topics.open(t.id) });
-      if (s) t.scenes.forEach((sc, i) => { if (has(sc.name)) out.push({ g: 'Topics', icon: 'play', c: '#5e5ce6', t: sc.name, d: `${t.name} · scene ${i + 1}`, run: () => { App.topicId = t.id; goScene(i); } }); });
+      if (has(t.name)) out.push({ g: 'Topics', icon: 'library', c: '#5e5ce6', t: t.name, d: txn(t.scenes.length, '1 scene', '{0} scenes'), run: () => Topics.open(t.id) });
+      if (s) t.scenes.forEach((sc, i) => { if (has(sc.name)) out.push({ g: 'Topics', icon: 'play', c: '#5e5ce6', t: sc.name, d: `${t.name} · ${tx('scene {0}', i + 1)}`, run: () => { App.topicId = t.id; goScene(i); } }); });
     });
     const acts = [
-      ...LAYOUT_KEYS.map((k, i) => ({ t: `Layout: ${LAYOUTS[k].name}`, d: `Key ${i + 1}`, icon: 'layers', run: () => setLayout(k) })),
-      ...['map', 'wiki', 'search', 'board', 'pitch', 'note', 'file', 'web'].map(k => ({ t: `New ${TYPE_META[k].name.toLowerCase()}`, d: 'Opens in a free or selected pane', icon: TYPE_META[k].icon, c: TYPE_META[k].c, run: () => App.newPane(k) })),
-      { t: 'Satellite view', d: 'Map style', icon: 'sat', run: () => (mapView() || (App.newPane('map'), mapView()))?.setStyle('satellite') },
-      { t: 'Atlas view', d: 'Map style', icon: 'globe', run: () => (mapView() || (App.newPane('map'), mapView()))?.setStyle('atlas') },
-      { t: 'Clear drawings over the stage', d: 'Key C', icon: 'trash', run: () => Ink.clear() },
-      { t: 'Save this view as a scene', d: 'Key S', icon: 'plus', run: () => captureScene(false) },
-      { t: 'Speaker notes for this scene', d: 'Shift N', icon: 'notes', run: () => Notes.open() },
-      { t: 'Scene overview', d: 'Shift O · every scene of this topic, jump to any', icon: 'grid', run: () => Overview.open() },
-      { t: 'Presenter view', d: 'Shift P · notes, next scene and a timer in a second window', icon: 'present', run: () => Presenter.open() },
-      { t: 'Add files to the library', d: 'PDF, images, video', icon: 'import', run: () => pickFiles(r => r[0] && App.openFile(r[0])) },
-      { t: 'Keyboard shortcuts', d: 'Key ?', icon: 'help', run: () => Help.open() }
+      ...LAYOUT_KEYS.map((k, i) => ({ t: tx('Layout: {0}', tx(LAYOUTS[k].name)), d: tx('Key {0}', i + 1), icon: 'layers', run: () => setLayout(k) })),
+      ...['map', 'wiki', 'search', 'board', 'pitch', 'note', 'file', 'web'].map(k => ({ t: tx(`New ${TYPE_META[k].name.toLowerCase()}`), d: 'Opens in a free or selected pane', icon: TYPE_META[k].icon, c: TYPE_META[k].c, run: () => App.newPane(k) })),
+      { t: tx('Satellite view'), d: 'Map style', icon: 'sat', run: () => (mapView() || (App.newPane('map'), mapView()))?.setStyle('satellite') },
+      { t: tx('Atlas view'), d: 'Map style', icon: 'globe', run: () => (mapView() || (App.newPane('map'), mapView()))?.setStyle('atlas') },
+      { t: tx('Clear drawings over the stage'), d: 'Key C', icon: 'trash', run: () => Ink.clear() },
+      { t: tx('Save this view as a scene'), d: 'Key S', icon: 'plus', run: () => captureScene(false) },
+      { t: tx('Speaker notes for this scene'), d: 'Shift N', icon: 'notes', run: () => Notes.open() },
+      { t: tx('Scene overview'), d: 'Shift O · every scene of this topic, jump to any', icon: 'grid', run: () => Overview.open() },
+      { t: tx('Presenter view'), d: 'Shift P · notes, next scene and a timer in a second window', icon: 'present', run: () => Presenter.open() },
+      { t: tx('Add files to the library'), d: 'PDF, images, video', icon: 'import', run: () => pickFiles(r => r[0] && App.openFile(r[0])) },
+      { t: tx('Keyboard shortcuts'), d: 'Key ?', icon: 'help', run: () => Help.open() }
     ].filter(a => has(a.t));
     acts.slice(0, s ? 6 : 99).forEach(a => out.push({ g: 'Actions', c: a.c || '#48484a', ...a }));
     return out;
   },
   async query(q) {
     const tok = this.tok = uid(); const local = this.local(q); const s = q.trim();
-    const url = /^(https?:\/\/|www\.)\S+$/i.test(s) || /^[\w-]+(\.[\w-]+)+\/\S*$/.test(s) ? [{ g: 'Link', icon: 'link', c: '#5ac8fa', t: 'Open this link', d: s, run: () => openUrl(s) }] : [];
+    const url = /^(https?:\/\/|www\.)\S+$/i.test(s) || /^[\w-]+(\.[\w-]+)+\/\S*$/.test(s) ? [{ g: 'Link', icon: 'link', c: '#5ac8fa', t: tx('Open this link'), d: s, run: () => openUrl(s) }] : [];
     const pending = s.length >= 2 && NET.ok && !url.length;
     this.set([...url, ...(s.length >= 2 && !url.length ? [this.webItem(s)] : []), ...local], pending ? 'Searching places and Wikipedia…' : '');
     if (!pending) return;
@@ -151,7 +151,7 @@ const Palette = {
     const extra = [...pl, ...wk, this.webItem(s)];
     this.set([...extra, ...local], '');
   },
-  webItem(s) { return { g: 'Web', icon: 'search', c: '#de5833', t: `Search the web for “${s}”`, d: DESKTOP ? 'DuckDuckGo, inside a pane · Shift+Enter' : 'Articles, pictures and DuckDuckGo · Shift+Enter', run: () => App.webSearch(s) }; },
+  webItem(s) { return { g: 'Web', icon: 'search', c: '#de5833', t: tx('Search the web for “{0}”', s), d: DESKTOP ? 'DuckDuckGo, inside a pane · Shift+Enter' : 'Articles, pictures and DuckDuckGo · Shift+Enter', run: () => App.webSearch(s) }; },
   async places(q) {
     const lang = ['en', 'de', 'fr', 'it'].includes(App.lang) ? `&lang=${App.lang}` : '';
     try {
@@ -172,7 +172,7 @@ const Palette = {
   set(items, note) { this.items = items; this.sel = 0; this.note = note; this.paint(); },
   paint() {
     let g = '', html = '';
-    this.items.forEach((it, i) => { if (it.g !== g) { g = it.g; html += `<div class="pal-g">${esc(g)}</div>`; } html += `<button class="pal-r${i === this.sel ? ' sel' : ''}" data-i="${i}"><span class="t" style="--c:${it.c || '#48484a'}">${icon(it.icon || 'search')}</span><span style="min-width:0"><b>${esc(it.t)}</b>${it.d ? `<small>${esc(it.d)}</small>` : ''}</span></button>`; });
+    this.items.forEach((it, i) => { if (it.g !== g) { g = it.g; html += `<div class="pal-g">${esc(g)}</div>`; } html += `<button class="pal-r${i === this.sel ? ' sel' : ''}" data-i="${i}"><span class="t" style="--c:${it.c || '#48484a'}">${icon(it.icon || 'search')}</span><span style="min-width:0"><b translate="no">${esc(it.t)}</b>${it.d ? `<small>${esc(it.d)}</small>` : ''}</span></button>`; });
     if (this.note) html = `<div class="pal-empty">${esc(this.note)}</div>` + html;
     if (!html) html = `<div class="pal-empty">${NET.ok ? 'Nothing found' : 'Place search and Wikipedia need the internet; showing your topics and actions only.'}</div>`;
     $('#palRes').innerHTML = html; $('#palRes .sel')?.scrollIntoView({ block: 'nearest' });
@@ -190,28 +190,29 @@ const Library = {
     const t = Topics.cur(), sample = App.topics.some(x => x.sample);
     /* keyboard users keep their place when the drawer redraws */
     const fk = this.kbd ? document.activeElement?.closest?.('#lib [data-fk]')?.dataset.fk : null, fresh = this.fresh, scroll = fresh ? 0 : $('.lib-b', L)?.scrollTop || 0; this.fresh = false;
-    const row = (cls, n, name, sub, acts, data) => `<div class="row ${cls}" ${data}>${n != null ? `<span class="n">${n}</span>` : ''}<div class="nm"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div><div class="acts">${acts}</div></div>`;
+    const row = (cls, n, name, sub, acts, data) => `<div class="row ${cls}" ${data}>${n != null ? `<span class="n">${n}</span>` : ''}<div class="nm"><b translate="no">${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div><div class="acts">${acts}</div></div>`;
     const act = (a, ic, title, extra = '') => `<button class="ib ${extra}" data-a="${a}" title="${title}" aria-label="${title}">${icon(ic)}</button>`;
     const del = key => this.confirm === key ? `<button class="btn danger" data-a="del" style="height:32px">Delete?</button>` : act('del', 'trash', 'Delete');
     L.innerHTML = `<div class="lib-h"><h2>Library</h2><button class="ib" data-a="close" aria-label="Close">${icon('close')}</button></div><div class="lib-b">
       <section class="lib-s"><h3>Topics <button class="ib" data-a="newTopic" title="New topic">${icon('plus')}</button></h3>
-        ${App.topics.map(x => this.editing === x.id ? `<div class="row on" data-t="${x.id}"><input value="${esc(x.name)}" data-edit="topic"></div>` : row(x.id === App.topicId ? 'on' : '', null, x.name, `${x.scenes.length} scene${x.scenes.length === 1 ? '' : 's'}${x.sample ? ' · sample' : ''}`, act('ren', 'edit', 'Rename') + act('dup', 'dup', 'Duplicate') + del('t' + x.id), `data-t="${x.id}"`)).join('') || '<p class="lib-note">No topics yet. A topic is a list of scenes you step through.</p>'}
+        ${App.topics.map(x => this.editing === x.id ? `<div class="row on" data-t="${x.id}"><input value="${esc(x.name)}" data-edit="topic"></div>` : row(x.id === App.topicId ? 'on' : '', null, x.name, `${txn(x.scenes.length, '1 scene', '{0} scenes')}${x.sample ? ' · ' + tx('sample') : ''}`, act('ren', 'edit', 'Rename') + act('dup', 'dup', 'Duplicate') + del('t' + x.id), `data-t="${x.id}"`)).join('') || '<p class="lib-note">No topics yet. A topic is a list of scenes you step through.</p>'}
         ${sample ? '<p class="lib-note">The sample topics show what scenes can do. Edit or delete them freely.</p>' : ''}
       </section>
-      ${t ? `<section class="lib-s"><h3>Scenes in “${esc(t.name)}”${t.scenes.length ? `<button class="ib" data-a="overview" title="All scenes (⇧O)" aria-label="Scene overview">${icon('grid')}</button>` : ''}</h3>
+      ${t ? `<section class="lib-s"><h3><span>${tx('Scenes in “{0}”', `<span translate="no">${esc(t.name)}</span>`)}</span>${t.scenes.length ? `<button class="ib" data-a="overview" title="All scenes (⇧O)" aria-label="Scene overview">${icon('grid')}</button>` : ''}</h3>
         ${t.scenes.length ? `<div class="sgrid" role="list" aria-label="Scenes">${t.scenes.map((s, i) => {
-          const on = i === App.sceneIdx, kinds = (s.panes || []).slice(0, LAYOUTS[s.layout]?.n || 1).map(p => TYPE_META[p.type === 'board' && p.bg === 'pitch' ? 'pitch' : p.type]?.name).filter(Boolean).join(', ');
+          const on = i === App.sceneIdx, kinds = (s.panes || []).slice(0, LAYOUTS[s.layout]?.n || 1).map(p => TYPE_META[p.type === 'board' && p.bg === 'pitch' ? 'pitch' : p.type]?.name).filter(Boolean).map(n => tx(n)).join(', ');
           return `<div class="scard${on ? ' on' : ''}" role="listitem" data-s="${i}">
-            <button class="th" data-a="go" data-fk="th${esc(s.id)}" data-th="${esc(s.id)}"${Thumbs.style(s.id)} title="${esc(`${LAYOUTS[s.layout]?.name || ''} · ${kinds}`)}" aria-label="${esc(`Scene ${i + 1}: ${s.name}${on ? ', current' : ''}. Alt and arrow keys move it`)}">${sceneGlyph(s)}<span class="n">${i + 1}</span></button>
-            <div class="sc-f">${this.editing === s.id ? `<input value="${esc(s.name)}" data-edit="scene" aria-label="Scene name">` : `<b>${esc(s.name)}</b>`}</div>
+            <button class="th" data-a="go" data-fk="th${esc(s.id)}" data-th="${esc(s.id)}"${Thumbs.style(s.id)} title="${esc(`${tx(LAYOUTS[s.layout]?.name || '')} · ${kinds}`)}" aria-label="${esc(tx(on ? 'Scene {0}: {1}, current. Alt and arrow keys move it' : 'Scene {0}: {1}. Alt and arrow keys move it', i + 1, s.name))}">${sceneGlyph(s)}<span class="n">${i + 1}</span></button>
+            <div class="sc-f">${this.editing === s.id ? `<input value="${esc(s.name)}" data-edit="scene" aria-label="Scene name">` : `<b translate="no">${esc(s.name)}</b>`}</div>
             <div class="acts">${act('ren', 'edit', 'Rename')}${act('dup', 'dup', 'Duplicate scene')}${del('s' + s.id)}</div></div>`;
         }).join('')}</div><p class="lib-note">${matchMedia('(pointer: coarse)').matches ? 'Tap a scene to show it and its buttons. Touch and hold, then drag, to reorder.' : 'Drag scenes to reorder them, or use Alt and the arrow keys.'}</p>` : '<p class="lib-note">Arrange the stage, then save it as a scene.</p>'}
-        <div class="btns"><button class="btn blue" data-a="capture">${icon('plus')}Save view as scene</button>${t.scenes[App.sceneIdx] ? `<button class="btn" data-a="update">Update scene ${App.sceneIdx + 1}</button>` : ''}</div>
+        <div class="btns"><button class="btn blue" data-a="capture">${icon('plus')}Save view as scene</button>${t.scenes[App.sceneIdx] ? `<button class="btn" data-a="update">${tx('Update scene {0}', App.sceneIdx + 1)}</button>` : ''}</div>
       </section>` : ''}
       <section class="lib-s"><h3>Files <button class="ib" data-a="addFiles" title="Add files">${icon('plus')}</button></h3>
         ${files.map(f => row('', null, f.name, `${fileKind(f).toUpperCase()} · ${fmtSize(f.size)}`, del('f' + f.id), `data-f="${f.id}"`)).join('') || '<p class="lib-note">Drop PDFs, images or videos anywhere on the stage. They are kept in this browser.</p>'}
       </section>
       <section class="lib-s"><h3>Appearance</h3><select data-a="theme" aria-label="Appearance" title="Light or dark Wikipedia, search, notes and football pitch">${[['auto', 'Automatic (follows the system)'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => `<option value="${k}"${k === Theme.mode ? ' selected' : ''}>${n}</option>`).join('')}</select><p class="lib-note">Wikipedia, search results, notes and the football pitch.</p></section>
+      <section class="lib-s"><h3>Language</h3><select data-a="ui" aria-label="Language of the controls" title="Language of the controls">${UI_LANGS.map(([k, n]) => `<option value="${k}"${k === I18n.lang ? ' selected' : ''}>${n}</option>`).join('')}</select><p class="lib-note">Menus, buttons and messages. Stage restarts to switch.</p></section>
       <section class="lib-s"><h3>Wikipedia language</h3><select data-a="lang" aria-label="Wikipedia language">${WIKI_LANGS.map(([k, n]) => `<option value="${k}"${k === App.lang ? ' selected' : ''}>${n}</option>`).join('')}</select></section>
       <section class="lib-s"><h3>App</h3>${DESKTOP ? '<p class="lib-note">You are using the Stage app for Windows. Web pages and DuckDuckGo open inside panes.</p>' : Install.ready ? `<div class="btns"><button class="btn blue" data-a="install">${icon('import')}Install Stage as an app</button></div><p class="lib-note">Adds Stage to your Start menu or home screen, in its own window.</p>` : Install.standalone() ? '<p class="lib-note">Stage is installed as an app on this device.</p>' : `<p class="lib-note">To install: in Edge or Chrome use the install icon in the address bar; on iPhone use Share → Add to Home Screen.</p>`}</section>
       <section class="lib-s"><h3>Backup and sharing</h3><div class="btns"><button class="btn" data-a="export">${icon('export')}Export topics</button><button class="btn" data-a="import">${icon('import')}Import</button></div><p class="lib-note">Topics are saved in this browser automatically. Export makes a .json file you can keep, edit or open on another computer; files are not inside it.</p></section>
@@ -224,7 +225,7 @@ const Library = {
   },
   init() {
     const L = $('#lib');
-    L.addEventListener('change', e => { if (e.target.dataset.a === 'theme') Theme.set(e.target.value); if (e.target.dataset.a === 'lang') { App.lang = e.target.value; store.set('lang', App.lang); toast('New Wikipedia panes and search use ' + e.target.selectedOptions[0].text); } });
+    L.addEventListener('change', e => { if (e.target.dataset.a === 'theme') Theme.set(e.target.value); if (e.target.dataset.a === 'ui') I18n.set(e.target.value); if (e.target.dataset.a === 'lang') { App.lang = e.target.value; store.set('lang', App.lang); toast(tx('New Wikipedia panes and search use {0}', e.target.selectedOptions[0].text)); } });
     initSceneDrag(L);
     L.addEventListener('pointerdown', () => { this.kbd = false; }, true);
     /* scene cards: arrows move between them, Alt + arrows move the scene itself */
@@ -234,7 +235,7 @@ const Library = {
       const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -c, ArrowDown: c }[e.key];
       if (d && !e.metaKey && !e.ctrlKey) {
         e.preventDefault(); e.stopPropagation(); const j = clamp(i + d, 0, n - 1);
-        if (e.altKey) { if (moveScene(i, j)) toast(`Moved “${Topics.cur().scenes[j].name}” to position ${j + 1}`); }
+        if (e.altKey) { if (moveScene(i, j)) toast(tx('Moved “{0}” to position {1}', Topics.cur().scenes[j].name, j + 1)); }
         else $(`.scard[data-s="${j}"] .th`, L)?.focus();
       } else if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
     });

@@ -139,7 +139,7 @@ function duplicateScene(i) {
   const c = clone(src); c.id = 's' + uid(); c.name = src.name + ' copy';
   t.scenes.splice(i + 1, 0, c); if (App.sceneIdx > i) App.sceneIdx++;
   Thumbs.copy(src.id, c.id); Topics.save(); saveLive(); Dock.sync(); Library.render(); Overview.render();
-  toast(`Duplicated as scene ${i + 2}`); return c;
+  toast(tx('Duplicated as scene {0}', i + 2)); return c;
 }
 function deleteScene(i) {
   const t = Topics.cur(), s = t?.scenes[i]; if (!s) return;
@@ -177,7 +177,7 @@ function initSceneDrag(L) {
     const { card, g, ph } = d, from = +card.dataset.s, name = card.querySelector('b')?.textContent || 'Scene';
     const to = [...g.children].filter(n => n !== card && n.classList.contains('scard')).indexOf(ph);
     end(); Library.dragEnd = performance.now();
-    if (to >= 0 && moveScene(from, to)) toast(`Moved “${name}” to position ${to + 1}`); else Library.render();
+    if (to >= 0 && moveScene(from, to)) toast(tx('Moved “{0}” to position {1}', name, to + 1)); else Library.render();
   };
   L.addEventListener('pointerdown', e => {
     const card = e.target.closest('.scard'); if (!card || card.classList.contains('ph') || e.button > 0 || e.target.closest('.acts,input')) return;
@@ -216,8 +216,8 @@ const Overview = {
     if (!this.isOpen()) return; const t = Topics.cur(); if (!t?.scenes.length) return this.close();
     const had = $('#overview').contains(document.activeElement);
     $('#ovT').textContent = t.name;
-    $('#ovS').textContent = `${t.scenes.length} scene${t.scenes.length === 1 ? '' : 's'}` + (App.sceneIdx >= 0 ? ` · on scene ${App.sceneIdx + 1}` : '');
-    $('#ovG').innerHTML = t.scenes.map((s, i) => { const on = i === App.sceneIdx; return `<button class="ovc${on ? ' on' : ''}" data-i="${i}" aria-label="${esc(`Scene ${i + 1}: ${s.name}${on ? ', current' : ''}`)}"><i class="th" data-th="${esc(s.id)}"${Thumbs.style(s.id)}>${sceneGlyph(s)}</i><span class="ovn"><span class="n">${i + 1}</span><b>${esc(s.name)}</b></span></button>`; }).join('');
+    $('#ovS').textContent = txn(t.scenes.length, '1 scene', '{0} scenes') + (App.sceneIdx >= 0 ? ' · ' + tx('on scene {0}', App.sceneIdx + 1) : '');
+    $('#ovG').innerHTML = t.scenes.map((s, i) => { const on = i === App.sceneIdx; return `<button class="ovc${on ? ' on' : ''}" data-i="${i}" aria-label="${esc(tx(on ? 'Scene {0}: {1}, current' : 'Scene {0}: {1}', i + 1, s.name))}"><i class="th" data-th="${esc(s.id)}"${Thumbs.style(s.id)}>${sceneGlyph(s)}</i><span class="ovn"><span class="n">${i + 1}</span><b>${esc(s.name)}</b></span></button>`; }).join('');
     Thumbs.fill($('#ovG'));
     this.sel = clamp(this.sel, 0, t.scenes.length - 1); if (had) this.focus();
   },

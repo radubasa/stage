@@ -47,10 +47,15 @@ const Facts = {
 };
 function fmtBig(n, money) {
   if (n == null) return '';
-  const s = money ? '$' : '', f = (x, u) => s + (x >= 100 ? Math.round(x) : x.toFixed(x >= 10 ? 1 : 2).replace(/\.?0+$/, '')) + ' ' + u;
+  const L = I18n.lang, s = money ? '$' : '', f = (x, u) => {
+    const v = x >= 100 ? Math.round(x) : +x.toFixed(x >= 10 ? 1 : 2), num = v.toLocaleString(L, { maximumFractionDigits: 2 });
+    if (L !== 'ro') return s + num + ' ' + u;
+    const de = Number.isInteger(v) && (v % 100 >= 20 || (v >= 100 && v % 100 === 0)) ? 'de ' : '';
+    return s + num + ' ' + de + (u === 'trillion' ? 'mii de miliarde' : v === 1 ? { billion: 'miliard', million: 'milion' }[u] : { billion: 'miliarde', million: 'milioane' }[u]);
+  };
   if (n >= 1e12) return f(n / 1e12, 'trillion');
   if (n >= 1e9) return f(n / 1e9, 'billion');
   if (n >= 1e6) return f(n / 1e6, 'million');
-  return s + Math.round(n).toLocaleString('en');
+  return s + Math.round(n).toLocaleString(L);
 }
-function fmtArea(n) { return n == null ? '' : Math.round(n).toLocaleString('en') + ' km²'; }
+function fmtArea(n) { return n == null ? '' : Math.round(n).toLocaleString(I18n.lang) + ' km²'; }

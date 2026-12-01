@@ -425,7 +425,7 @@ body.pv{overflow:auto}
   <button class="ib" data-act="library" title="Library (B)" aria-label="Library"></button>
   <span class="sep"></span>
   <button class="ib" data-act="prev" title="Previous scene (←)" aria-label="Previous scene"></button>
-  <button class="scene-btn" data-act="library" id="sceneBtn"><b>Free stage</b><small>No topic open</small></button>
+  <button class="scene-btn" data-act="library" id="sceneBtn"><b translate="no">Free stage</b><small>No topic open</small></button>
   <button class="ib" data-act="next" title="Next scene (→)" aria-label="Next scene"></button>
   <button class="ib dk-x" data-act="capture" title="Save this view as a scene (S)" aria-label="Save scene"></button>
   <button class="ib dk-x" data-act="notes" title="Speaker notes for this scene (⇧N)" aria-label="Speaker notes"></button>
@@ -445,15 +445,15 @@ body.pv{overflow:auto}
 <aside id="lib" class="glass" aria-label="Library"></aside>
 
 <div id="overview" role="dialog" aria-modal="true" aria-label="All scenes">
-  <div class="ov-h"><div><h2 id="ovT"></h2><small id="ovS"></small></div><button class="ib glass" id="ovX" title="Close (esc)" aria-label="Close the overview"></button></div>
+  <div class="ov-h"><div><h2 id="ovT" translate="no"></h2><small id="ovS" translate="no"></small></div><button class="ib glass" id="ovX" title="Close (esc)" aria-label="Close the overview"></button></div>
   <div class="ov-g" id="ovG"></div>
   <p class="ov-f"><span><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> choose</span><span><kbd>↵</kbd> go to the scene</span><span><kbd>esc</kbd> or <kbd>⇧O</kbd> close</span></p>
 </div>
 
 <section id="notes" class="glass chrome" role="dialog" aria-label="Speaker notes">
-  <div class="notes-h"><div><b id="notesT">Speaker notes</b><small id="notesS"></small></div><button class="ib" id="notesX" title="Close (esc)" aria-label="Close notes"></button></div>
+  <div class="notes-h"><div><b id="notesT" translate="no">Speaker notes</b><small id="notesS" translate="no"></small></div><button class="ib" id="notesX" title="Close (esc)" aria-label="Close notes"></button></div>
   <textarea id="notesIn" spellcheck="true" aria-label="Notes for this scene"></textarea>
-  <p class="notes-f">Only you see these, in the presenter view (<kbd>⇧P</kbd>). Saved with the scene and in exports.</p>
+  <p class="notes-f" data-i18n>Only you see these, in the presenter view (<kbd>⇧P</kbd>). Saved with the scene and in exports.</p>
 </section>
 
 <div id="palette" role="dialog" aria-label="Search">

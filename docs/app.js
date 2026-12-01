@@ -150,7 +150,7 @@ async function addFiles(fileList) {
     const rec = { id: 'f' + uid(), name: f.name, type: f.type || guessType(f.name), size: f.size, added: Date.now(), blob: f };
     await FileDB.put(rec); out.push(rec);
   }
-  if (out.length) { toast(out.length === 1 ? `Added “${out[0].name}”` : `Added ${out.length} files`); Library.render(); }
+  if (out.length) { toast(out.length === 1 ? tx('Added “{0}”', out[0].name) : txn(out.length, 'Added 1 file', 'Added {0} files')); Library.render(); }
   return out;
 }
 function guessType(n) { const e = (n.split('.').pop() || '').toLowerCase(); return { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg' }[e] || ''; }
@@ -191,6 +191,239 @@ async function getJSON(url, ms = 9000) {
 }
 const NET = { ok: true };
 function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.append(s); }); }
+
+/* 05-i18n.js */
+/* ---------- interface language ----------
+   English is the source text and the dictionary key. In Romanian a MutationObserver translates every text node and
+   title / aria-label / placeholder that matches a key exactly, as it reaches the page, so most code just writes English.
+   Text with values in it goes through tx('Moved “{0}” to position {1}', name, n). Outside text (articles, results, names,
+   notes) sits under translate="no" or in an editable field and is never touched. Switching the language reloads the page. */
+const UI_LANGS = [['en', 'English'], ['ro', 'Română']];
+const I18n = {
+  lang: 'en', dict: null, obs: null,
+  init() {
+    const l = store.get('ui', 'en'); this.lang = UI_LANGS.some(x => x[0] === l) ? l : 'en';
+    this.dict = this.lang === 'ro' ? STR_RO : null;
+    document.documentElement.lang = this.lang;
+    addEventListener('storage', e => { if (e.key === 'stage.ui') location.reload(); }); /* the other window (stage / presenter) follows */
+    if (!this.dict) return;
+    this.walk(document.body);
+    this.obs = new MutationObserver(recs => { this.apply(recs); this.obs.takeRecords(); /* drop the records our own writes made */ });
+    this.obs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['title', 'aria-label', 'placeholder'] });
+  },
+  set(l) { if (l === this.lang) return; store.set('ui', l); if (!IS_PRESENTER) try { liveNow(); } catch (e) { } location.reload(); },
+  /* the translation of one English string, or null. Ctrl+ is looked up as ⌘; a trailing shortcut like " (S)" is kept */
+  look(s) {
+    const d = this.dict; if (!d || !s) return null;
+    const k = s.replace(/Ctrl\+/g, '⌘'); let r = d[k];
+    if (r == null) { const m = k.match(/^(.+?)( \([^()]{1,12}\))$/); if (m && d[m[1]] != null) r = d[m[1]] + (d[m[2].trim()] != null ? ' ' + d[m[2].trim()] : m[2]); }
+    if (r == null) { const m = k.match(/^(.+?)(…|:)$/); if (m && d[m[1]] != null) r = d[m[1]] + m[2]; }
+    return r == null ? null : MOD === '⌘' ? r : r.replace(/⌘/g, MOD);
+  },
+  skip(n) { const e = n.nodeType === 1 ? n : n.parentElement; return !e || !!e.closest('[translate=no],[contenteditable=true],textarea,script,style'); },
+  text(n) { const v = n.data, s = v.trim(); if (!s || !/[A-Za-z]/.test(s)) return; const r = this.look(s); if (r != null && r !== s) n.data = v.replace(s, r); },
+  attr(e, a) { const v = e.getAttribute(a); if (!v) return; const r = this.look(v.trim()); if (r != null && r !== v) e.setAttribute(a, r); },
+  attrs(e) { if (e.hasAttribute('data-i18n')) { const k = e.innerHTML.replace(/\s+/g, ' ').trim(), r = this.dict[k]; if (r) e.innerHTML = r; } for (const a of ['title', 'aria-label', 'placeholder']) if (e.hasAttribute(a)) this.attr(e, a); },
+  walk(root) {
+    if (root.nodeType === 3) { if (!this.skip(root)) this.text(root); return; }
+    if (root.nodeType !== 1 || this.skip(root)) return;
+    const w = document.createTreeWalker(root, 5, { acceptNode: n => n.nodeType === 1 && (n.getAttribute('translate') === 'no' || n.isContentEditable || /^(TEXTAREA|SCRIPT|STYLE)$/.test(n.tagName)) ? 2 : 1 });
+    this.attrs(root);
+    for (let n = w.nextNode(); n; n = w.nextNode()) n.nodeType === 3 ? this.text(n) : this.attrs(n);
+  },
+  apply(recs) {
+    for (const r of recs) {
+      if (r.type === 'childList') r.addedNodes.forEach(n => this.walk(n));
+      else if (r.type === 'characterData') { if (!this.skip(r.target)) this.text(r.target); }
+      else if (!this.skip(r.target)) this.attr(r.target, r.attributeName);
+    }
+  }
+};
+/* English text with {0} {1}… slots, in the interface language */
+function tx(s, ...a) { const r = (I18n.look(s) ?? s).replace(/⌘/g, MOD); return a.length ? r.replace(/\{(\d)\}/g, (m, i) => a[i] ?? '') : r; }
+/* count + noun: txn(n, '1 scene', '{0} scenes'); Romanian puts "de" before the noun from 20 on (20 de scene) */
+function txn(n, one, many) { if (n === 1) return tx(one, n); const r = tx(many, n); return I18n.lang === 'ro' && (n % 100 >= 20 || (n >= 100 && n % 100 === 0)) ? r.replace(n + ' ', n + ' de ') : r; }
+
+/* 06-strings-ro.js */
+/* Romanian interface text: English source → Romanian. Keys must match the English exactly (05-i18n.js).
+   A trailing shortcut like " (S)", "…" or ":" is handled by the lookup, so "Pen" covers "Pen (P)" as well.
+   {0} {1} are values filled in by tx(); ⌘ becomes Ctrl+ on Windows. */
+const STR_RO = {
+  /* shortcuts in brackets */
+  '(esc)': '(esc)', '(⌘K or /)': '(⌘K sau /)', '(Delete)': '(Delete)',
+
+  /* dock */
+  'Controls': 'Comenzi', 'Library': 'Bibliotecă', 'Previous scene': 'Scena anterioară', 'Next scene': 'Scena următoare',
+  'Save this view as a scene': 'Salvează această vedere ca scenă', 'Save scene': 'Salvează scena',
+  'Speaker notes for this scene': 'Notițele vorbitorului pentru această scenă', 'Speaker notes': 'Notițele vorbitorului',
+  'Presenter view in a second window': 'Vederea prezentatorului într-o a doua fereastră', 'Presenter view': 'Vederea prezentatorului',
+  'Layout': 'Aranjare', 'Draw over anything': 'Desenează peste orice', 'Draw': 'Desen', 'Laser pointer': 'Indicator laser', 'Laser': 'Laser',
+  'Search places, Wikipedia, topics': 'Caută locuri, Wikipedia, subiecte', 'Search': 'Caută', 'Full screen': 'Ecran complet',
+  'Shortcuts': 'Scurtături', 'Help': 'Ajutor', 'Free stage': 'Mod liber', 'No topic open': 'Niciun subiect deschis',
+  '{0} of {1}': '{0} din {1}', '1 scene': '1 scenă', '{0} scenes': '{0} scene', 'not on a scene': 'nu e pe o scenă', 'on scene {0}': 'pe scena {0}',
+  'Full layout': 'Aranjare completă', 'Halves layout': 'Aranjare în jumătăți', 'Focus layout': 'Aranjare cu accent', 'Thirds layout': 'Aranjare în treimi', 'Big + two layout': 'Aranjare mare + două',
+  'Full': 'Complet', 'Halves': 'Jumătăți', 'Focus': 'Accent', 'Thirds': 'Treimi', 'Big + two': 'Mare + două',
+
+  /* overview, notes editor, palette, help */
+  'All scenes': 'Toate scenele', 'Close': 'Închide', 'Close the overview': 'Închide privirea de ansamblu', 'choose': 'alege', 'go to the scene': 'mergi la scenă',
+  'or': 'sau', 'close': 'închide', 'open': 'deschide', 'search the web': 'caută pe web', 'Close notes': 'Închide notițele', 'Notes for this scene': 'Notițe pentru această scenă',
+  'Only you see these, in the presenter view (<kbd>⇧P</kbd>). Saved with the scene and in exports.': 'Doar tu le vezi, în vederea prezentatorului (<kbd>⇧P</kbd>). Se salvează cu scena și în exporturi.',
+  'Notes': 'Notițe', 'saved with the scene': 'salvate cu scena', 'No scene open': 'Nicio scenă deschisă',
+  'Search a place, an article, the web, a topic': 'Caută un loc, un articol, pe web, un subiect',
+  'Stage': 'Stage', 'Everything is one search away. Build a view, save it as a scene, then step through scenes while you talk.': 'Totul e la o căutare distanță. Construiește o vedere, salveaz-o ca scenă, apoi treci prin scene în timp ce vorbești.',
+  'Search places, articles, the web, topics': 'Caută locuri, articole, pe web, subiecte', 'Next / previous scene': 'Scena următoare / anterioară',
+  'Layouts: full, halves, focus, thirds, big + two': 'Aranjări: complet, jumătăți, accent, treimi, mare + două', 'Full-screen the selected pane': 'Panoul selectat pe tot ecranul',
+  'Draw over anything / laser pointer': 'Desenează peste orice / indicator laser', 'Clear drawings over the stage': 'Șterge desenele de pe ecran',
+  'Save view as a new scene / update it': 'Salvează vederea ca scenă nouă / actualizeaz-o', 'Library: topics, scenes, files': 'Bibliotecă: subiecte, scene, fișiere',
+  'All scenes at a glance: jump to any': 'Toate scenele dintr-o privire: sari la oricare', 'Library: move the selected scene': 'Bibliotecă: mută scena selectată',
+  'Presenter view: notes, next scene, timer': 'Vederea prezentatorului: notițe, scena următoare, cronometru', 'Presenter window: edit notes / pause timer': 'Fereastra prezentatorului: editează notițele / oprește cronometrul',
+  'Globe or flat map / spin the globe': 'Glob sau hartă plană / rotește globul', 'Map pin: kind, size, show from zoom': 'Pin pe hartă: tip, mărime, vizibil de la zoom',
+  'right-click': 'clic dreapta', 'hold': 'ține apăsat', 'Whiteboard: select, pen, highlighter': 'Tablă: selectare, stilou, marker',
+  'Whiteboard: arrow, rectangle, circle': 'Tablă: săgeată, dreptunghi, cerc', 'Whiteboard: text, sticky note, eraser': 'Tablă: text, bilețel, radieră',
+  'Delete selected item / undo': 'Șterge elementul selectat / anulează', 'Close anything / stop drawing': 'Închide orice / oprește desenul',
+  'Drop PDFs, images or videos onto any pane; pictures dropped or pasted onto a whiteboard become part of it. A clicker’s page keys flip PDF pages, then move to the next scene. Controls fade away when you stop moving the mouse.': 'Trage PDF-uri, imagini sau videoclipuri pe orice panou; imaginile trase sau lipite pe o tablă devin parte din ea. Tastele de pagină ale unui clicker întorc paginile PDF, apoi trec la scena următoare. Comenzile dispar când nu mai miști mouse-ul.',
+  'Got it': 'Am înțeles', 'Dismiss': 'Închide',
+
+  /* panes and layout */
+  'Choose': 'Alege', 'Map': 'Hartă', 'Wikipedia': 'Wikipedia', 'Whiteboard': 'Tablă', 'Football pitch': 'Teren de fotbal', 'Note': 'Notiță', 'File': 'Fișier',
+  'Web page': 'Pagină web', 'Web search': 'Căutare pe web', 'Back to the layout': 'Înapoi la aranjare', 'Full screen this pane': 'Acest panou pe tot ecranul',
+  'What should this pane show?': 'Ce să arate acest panou?', 'Or press': 'Sau apasă', 'and search a place or an article': 'și caută un loc sau un articol',
+  'Change what this pane shows': 'Schimbă ce arată acest panou', 'Show in this pane': 'Arată în acest panou', 'Swap with the pane before': 'Schimbă cu panoul dinainte',
+  'Swap with the pane after': 'Schimbă cu panoul de după', 'Clear this pane': 'Golește acest panou',
+
+  /* map */
+  'Atlas': 'Atlas', 'Night': 'Noapte', 'Satellite': 'Satelit', 'Streets': 'Străzi', 'Globe': 'Glob', 'Dot': 'Punct', 'Port': 'Port', 'Choke point': 'Strâmtoare',
+  'City': 'Oraș', 'Battle': 'Bătălie', 'Star': 'Stea', 'The map could not load': 'Harta nu s-a putut încărca', 'It needs an internet connection.': 'Are nevoie de conexiune la internet.',
+  'The map could not start': 'Harta nu a putut porni', 'This browser may have WebGL switched off.': 'Este posibil ca WebGL să fie oprit în acest browser.',
+  'Pin': 'Pin', 'Normal size': 'Mărime normală', 'Large': 'Mare', 'Show': 'Arată', 'At every zoom': 'La orice zoom', 'From zoom {0}': 'De la zoom {0}', 'From zoom {0} (now)': 'De la zoom {0} (acum)',
+  'Edit label': 'Editează eticheta', 'Delete pin': 'Șterge pinul', 'Nothing to undo': 'Nimic de anulat', 'Loading facts': 'Se încarcă datele',
+  'Open in Wikipedia': 'Deschide în Wikipedia', 'Capital': 'Capitala', 'Population': 'Populație', 'Area': 'Suprafață', 'GDP': 'PIB', 'Head of state': 'Șeful statului',
+  'No facts found for this place.': 'Nu s-au găsit date pentru acest loc.', 'Facts need an internet connection.': 'Datele au nevoie de conexiune la internet.',
+  'Country facts': 'Date despre țară', 'Open the article in a Wikipedia panel': 'Deschide articolul într-un panou Wikipedia', 'Close (Esc)': 'Închide (Esc)',
+  'Switch units (km / nautical miles)': 'Schimbă unitatea (km / mile marine)', 'Keep as a route with its distance': 'Păstrează ca rută, cu distanța', 'Keep': 'Păstrează',
+  'Kept as a route': 'Păstrată ca rută', 'Area added': 'Zonă adăugată', 'Route added': 'Rută adăugată',
+  'Click to add points · double-click or Enter to finish': 'Clic pentru a adăuga puncte · dublu clic sau Enter pentru a termina',
+  'Click to drop a pin · double-click a label to edit': 'Clic pentru a pune un pin · dublu clic pe o etichetă pentru a o edita',
+  'Click countries to colour them': 'Clic pe țări pentru a le colora', 'Click to write on the map · Enter to finish · drag to move': 'Clic pentru a scrie pe hartă · Enter pentru a termina · trage pentru a muta',
+  'Click points to measure · Esc clears': 'Clic pe puncte pentru a măsura · Esc golește', 'Click around an area · double-click or Enter to close it': 'Clic în jurul unei zone · dublu clic sau Enter pentru a o închide',
+  'Satellite and street maps need internet': 'Hărțile din satelit și cele cu străzi au nevoie de internet',
+  'Clear coloured countries': 'Șterge culorile țărilor', 'Clear pins': 'Șterge pinii', 'Clear routes': 'Șterge rutele', 'Clear text': 'Șterge textele',
+  'Clear drawn areas': 'Șterge zonele desenate', 'Clear highlighted area': 'Șterge zona evidențiată', 'Clear everything': 'Șterge tot', '(needs internet)': '(are nevoie de internet)',
+  'Draw a route': 'Desenează o rută', 'Dashed route': 'Rută punctată', 'Clear': 'Șterge', 'Colour': 'Culoare', 'Hide labels': 'Ascunde etichetele', 'Show labels': 'Arată etichetele',
+  'Switch to a flat map': 'Treci la harta plană', 'Switch to the globe': 'Treci la glob', 'Routes draw themselves when this scene opens': 'Rutele se desenează singure când se deschide scena',
+  'Routes appear at once': 'Rutele apar imediat', '3D terrain': 'Relief 3D', 'Colour countries': 'Colorează țări', 'Drop pins': 'Pune pini', 'Draw an area': 'Desenează o zonă',
+  'Write on the map': 'Scrie pe hartă', 'Measure distance': 'Măsoară distanța', 'Arrows on new routes': 'Săgeți pe rutele noi',
+  'Draw on entry: routes draw themselves when the scene opens': 'Desenare la intrare: rutele se desenează singure când se deschide scena',
+  'Spin slowly': 'Rotește încet', 'Find a place': 'Găsește un loc', 'Undo': 'Anulează', 'Map style': 'Stilul hărții',
+
+  /* colours */
+  'Red': 'Roșu', 'Yellow': 'Galben', 'Blue': 'Albastru', 'Green': 'Verde', 'Purple': 'Mov', 'White': 'Alb', 'Black': 'Negru',
+
+  /* Wikipedia */
+  'Back': 'Înapoi', 'Search Wikipedia': 'Caută în Wikipedia', 'Smaller text': 'Text mai mic', 'Bigger text': 'Text mai mare', 'Language': 'Limba',
+  'Show this place on the map': 'Arată acest loc pe hartă', 'Open on wikipedia.org': 'Deschide pe wikipedia.org',
+  'Type an article name below, or press ⌘K.': 'Scrie numele unui articol mai jos sau apasă ⌘K.', 'No article called “{0}”': 'Niciun articol numit „{0}”',
+  'Try another spelling, or search below.': 'Încearcă altă scriere sau caută mai jos.', 'Wikipedia is out of reach': 'Wikipedia nu poate fi accesată',
+  'No version of this article in that language': 'Articolul nu există în acea limbă', 'This article has no location': 'Acest articol nu are o locație',
+
+  /* whiteboard */
+  'White board': 'Tablă albă', 'Dotted': 'Cu puncte', 'Grid paper': 'Hârtie cu pătrățele', 'Lined paper': 'Hârtie liniată', 'World map': 'Harta lumii', 'Timeline': 'Cronologie',
+  'Chalkboard': 'Tablă de cretă', 'Dark board': 'Tablă întunecată', 'Line': 'Linie', 'Straight arrow': 'Săgeată dreaptă', 'Curved arrow (follows your hand)': 'Săgeată curbă (urmează mâna)',
+  'Rectangle': 'Dreptunghi', 'Circle / ellipse': 'Cerc / elipsă', 'Blue team': 'Echipa albastră', 'Red team': 'Echipa roșie', 'Both teams': 'Ambele echipe',
+  'Blue only': 'Doar albaștrii', 'Red only': 'Doar roșii', 'No players': 'Fără jucători', 'Reset positions and ball': 'Repune jucătorii și mingea',
+  'Cleared · ⌘Z to undo': 'Șters · ⌘Z pentru a anula', 'Board': 'Tablă', 'Delete the selected item': 'Șterge elementul selectat', 'World sketch': 'Schiță a lumii',
+  'Teams': 'Echipe', 'Background': 'Fundal', 'Select and move': 'Selectează și mută', 'Pen': 'Stilou', 'Highlighter': 'Marker',
+  'Shapes: line, arrows, rectangle, circle': 'Forme: linie, săgeți, dreptunghi, cerc', 'Text': 'Text', 'Sticky note': 'Bilețel', 'Eraser': 'Radieră',
+  'Thickness': 'Grosime', 'Dashed lines': 'Linii punctate', 'Filled shapes': 'Forme pline', 'Insert a picture': 'Inserează o imagine', 'Clear the board': 'Șterge tabla',
+
+  /* file */
+  'That file is not in this browser’s library. Add it again below.': 'Fișierul nu e în biblioteca acestui browser. Adaugă-l din nou mai jos.',
+  'Opening': 'Se deschide', 'This PDF could not be opened': 'PDF-ul nu a putut fi deschis', 'The file may be damaged or protected.': 'Fișierul poate fi deteriorat sau protejat.',
+  '“{0}” can’t be shown here': '„{0}” nu poate fi afișat aici',
+  'For PowerPoint or Keynote, export the deck as a PDF (File → Export → PDF) and drop that in instead. Each slide becomes a page you can flip with the arrow keys.': 'Pentru PowerPoint sau Keynote, exportă prezentarea ca PDF (Fișier → Export → PDF) și trage PDF-ul aici. Fiecare diapozitiv devine o pagină pe care o întorci cu săgețile.',
+  'Drop a PDF, image or video here': 'Trage aici un PDF, o imagine sau un videoclip', 'Choose a file': 'Alege un fișier', 'From your library': 'Din biblioteca ta', 'Other file': 'Alt fișier',
+  'Slides work best as a PDF. Files stay in this browser’s library.': 'Diapozitivele merg cel mai bine ca PDF. Fișierele rămân în biblioteca acestui browser.',
+  'Previous page': 'Pagina anterioară', 'Next page': 'Pagina următoare',
+
+  /* note and web page */
+  'Double-click to write': 'Dublu clic pentru a scrie', 'Done': 'Gata', 'Edit': 'Editează', 'Forward': 'Înainte', 'Reload': 'Reîncarcă', 'Note text': 'Textul notiței',
+  'If it stays blank, the site blocks embedding. Use the link button.': 'Dacă rămâne gol, site-ul nu permite afișarea în alte pagini. Folosește butonul de link.',
+  'Show a web page': 'Arată o pagină web', 'Paste a link: YouTube, a news page, a map': 'Lipește un link: YouTube, o pagină de știri, o hartă', 'Web address': 'Adresă web',
+  'Open in your browser': 'Deschide în browser', 'Paste a link below. YouTube and Vimeo links play right here.': 'Lipește un link mai jos. Linkurile YouTube și Vimeo rulează chiar aici.',
+  'Some sites refuse to be shown inside other pages; the link button opens those in your browser, and the Windows app shows them all.': 'Unele site-uri refuză să fie afișate în alte pagini; butonul de link le deschide în browser, iar aplicația pentru Windows le arată pe toate.',
+
+  /* web search */
+  'Search the web': 'Caută pe web', 'Search: {0}': 'Căutare: {0}', 'All results on DuckDuckGo': 'Toate rezultatele pe DuckDuckGo', 'Pictures': 'Imagini', 'Places': 'Locuri',
+  'Articles': 'Articole', 'Back to results': 'Înapoi la rezultate', 'Source': 'Sursa', 'Open DuckDuckGo in your browser': 'Deschide DuckDuckGo în browser',
+  'Nothing found here. Try the DuckDuckGo button for the full web.': 'Nu s-a găsit nimic aici. Încearcă butonul DuckDuckGo pentru tot webul.',
+
+  /* topics, scenes, library */
+  'New topic': 'Subiect nou', 'Imported topic': 'Subiect importat', 'Could not save: this browser blocks storage here': 'Nu s-a putut salva: browserul blochează stocarea aici',
+  'Updated scene {0}': 'Scena {0} a fost actualizată', 'Saved as scene {0} of “{1}”': 'Salvată ca scena {0} din „{1}”',
+  'Open a topic in the Library (B), or press S to save this view as a scene': 'Deschide un subiect din Bibliotecă (B) sau apasă S pentru a salva vederea ca scenă',
+  'This is the first scene': 'Aceasta este prima scenă', 'That was the last scene': 'Aceasta a fost ultima scenă', 'No topics found in that file': 'Fișierul nu conține subiecte',
+  'Imported 1 topic': 'Am importat 1 subiect', 'Imported {0} topics': 'Am importat {0} subiecte',
+  'Copied your topics as text; file downloads work in the downloaded Stage.html': 'Subiectele au fost copiate ca text; descărcarea fișierelor merge în Stage.html descărcat',
+  'Export works in the downloaded Stage.html': 'Exportul merge în Stage.html descărcat', 'Saved a backup file of your topics': 'Am salvat o copie de rezervă a subiectelor',
+  'Copied your topics as text': 'Subiectele au fost copiate ca text', 'Export is blocked here': 'Exportul este blocat aici', 'Installing Stage': 'Se instalează Stage', 'Stage is installed': 'Stage este instalat',
+  'Save as a new scene': 'Salvează ca scenă nouă', 'Update scene': 'Actualizează scena', 'Update scene {0}': 'Actualizează scena {0}',
+  'Full screen is not allowed here; try your browser’s own full-screen key': 'Ecranul complet nu e permis aici; încearcă tasta de ecran complet a browserului', 'Full screen is not allowed here': 'Ecranul complet nu e permis aici',
+  'scene {0}': 'scena {0}', 'Layout: {0}': 'Aranjare: {0}', 'Key {0}': 'Tasta {0}', 'Opens in a free or selected pane': 'Se deschide într-un panou liber sau selectat',
+  'New map': 'Hartă nouă', 'New wikipedia': 'Wikipedia nouă', 'New web search': 'Căutare nouă pe web', 'New whiteboard': 'Tablă nouă', 'New football pitch': 'Teren de fotbal nou',
+  'New note': 'Notiță nouă', 'New file': 'Fișier nou', 'New web page': 'Pagină web nouă',
+  'Satellite view': 'Vedere din satelit', 'Atlas view': 'Vedere atlas', 'Key C': 'Tasta C', 'Key S': 'Tasta S', 'Shift N': 'Shift N', 'Scene overview': 'Privire de ansamblu',
+  'Shift O · every scene of this topic, jump to any': 'Shift O · toate scenele subiectului, sari la oricare', 'Shift P · notes, next scene and a timer in a second window': 'Shift P · notițe, scena următoare și cronometru într-o a doua fereastră',
+  'Add files to the library': 'Adaugă fișiere în bibliotecă', 'PDF, images, video': 'PDF, imagini, video', 'Keyboard shortcuts': 'Scurtături de tastatură', 'Key ?': 'Tasta ?',
+  'Topics': 'Subiecte', 'Actions': 'Acțiuni', 'Web': 'Web', 'Link': 'Link', 'Open this link': 'Deschide acest link', 'Searching places and Wikipedia': 'Se caută locuri și în Wikipedia',
+  'Search the web for “{0}”': 'Caută pe web „{0}”', 'DuckDuckGo, inside a pane · Shift+Enter': 'DuckDuckGo, într-un panou · Shift+Enter', 'Articles, pictures and DuckDuckGo · Shift+Enter': 'Articole, imagini și DuckDuckGo · Shift+Enter',
+  'Article': 'Articol', 'Delete': 'Șterge', 'Delete?': 'Ștergi?', 'Rename': 'Redenumește', 'Duplicate': 'Duplică', 'Duplicate scene': 'Duplică scena', 'sample': 'exemplu',
+  'No topics yet. A topic is a list of scenes you step through.': 'Niciun subiect încă. Un subiect e o listă de scene prin care treci pe rând.',
+  'The sample topics show what scenes can do. Edit or delete them freely.': 'Subiectele exemplu arată ce pot face scenele. Editează-le sau șterge-le liniștit.',
+  'Scenes in “{0}”': 'Scenele din „{0}”', 'Scenes': 'Scenele', 'Scene name': 'Numele scenei',
+  'Scene {0}: {1}, current. Alt and arrow keys move it': 'Scena {0}: {1}, cea curentă. Alt și săgețile o mută', 'Scene {0}: {1}. Alt and arrow keys move it': 'Scena {0}: {1}. Alt și săgețile o mută',
+  'Tap a scene to show it and its buttons. Touch and hold, then drag, to reorder.': 'Atinge o scenă pentru a o arăta, cu butoanele ei. Ține apăsat, apoi trage, pentru a reordona.',
+  'Drag scenes to reorder them, or use Alt and the arrow keys.': 'Trage scenele pentru a le reordona sau folosește Alt și săgețile.',
+  'Arrange the stage, then save it as a scene.': 'Aranjează panourile, apoi salvează vederea ca scenă.', 'Save view as scene': 'Salvează vederea ca scenă',
+  'Files': 'Fișiere', 'Add files': 'Adaugă fișiere', 'Drop PDFs, images or videos anywhere on the stage. They are kept in this browser.': 'Trage PDF-uri, imagini sau videoclipuri oriunde pe ecran. Se păstrează în acest browser.',
+  'Appearance': 'Aspect', 'Light or dark Wikipedia, search, notes and football pitch': 'Wikipedia, căutare, notițe și teren de fotbal luminoase sau întunecate',
+  'Automatic (follows the system)': 'Automat (după sistem)', 'Light': 'Luminos', 'Dark': 'Întunecat', 'Wikipedia, search results, notes and the football pitch.': 'Wikipedia, rezultatele căutării, notițele și terenul de fotbal.',
+  'Language of the controls': 'Limba comenzilor', 'Menus, buttons and messages. Stage restarts to switch.': 'Meniuri, butoane și mesaje. Stage repornește pentru schimbare.',
+  'Wikipedia language': 'Limba Wikipedia', 'New Wikipedia panes and search use {0}': 'Panourile Wikipedia noi și căutarea folosesc {0}', 'App': 'Aplicație',
+  'You are using the Stage app for Windows. Web pages and DuckDuckGo open inside panes.': 'Folosești aplicația Stage pentru Windows. Paginile web și DuckDuckGo se deschid în panouri.',
+  'Install Stage as an app': 'Instalează Stage ca aplicație', 'Adds Stage to your Start menu or home screen, in its own window.': 'Adaugă Stage în meniul Start sau pe ecranul principal, în fereastra lui.',
+  'Stage is installed as an app on this device.': 'Stage este instalat ca aplicație pe acest dispozitiv.',
+  'To install: in Edge or Chrome use the install icon in the address bar; on iPhone use Share → Add to Home Screen.': 'Pentru instalare: în Edge sau Chrome folosește pictograma de instalare din bara de adrese; pe iPhone folosește Partajează → Adaugă pe ecranul principal.',
+  'Backup and sharing': 'Copii de rezervă și partajare', 'Export topics': 'Exportă subiectele', 'Import': 'Importă',
+  'Topics are saved in this browser automatically. Export makes a .json file you can keep, edit or open on another computer; files are not inside it.': 'Subiectele se salvează automat în acest browser. Exportul face un fișier .json pe care îl poți păstra, edita sau deschide pe alt calculator; fișierele nu sunt incluse.',
+  'That file is not a Stage export': 'Fișierul nu este un export Stage', 'That JSON file is not a Stage library': 'Fișierul JSON nu este o bibliotecă Stage',
+  'Added “{0}”': 'Am adăugat „{0}”', 'Added 1 file': 'Am adăugat 1 fișier', 'Added {0} files': 'Am adăugat {0} fișiere',
+  'Moved “{0}” to position {1}': 'Am mutat „{0}” pe poziția {1}', 'Duplicated as scene {0}': 'Duplicată ca scena {0}', 'Open a topic with scenes first (B)': 'Deschide mai întâi un subiect cu scene (B)',
+  'Draw anywhere · C clears · Esc stops': 'Desenează oriunde · C șterge · Esc oprește', 'Laser on · hold the button to leave a short trail · Esc stops': 'Laser pornit · ține apăsat ca să lași o urmă scurtă · Esc oprește',
+  'Drawings cleared': 'Desenele au fost șterse',
+  'Welcome. Tap › in the bar below to step through the sample topic': 'Bun venit. Atinge › în bara de jos ca să treci prin subiectul exemplu',
+  'Welcome. Press → to step through the sample, ⌘K to search, ? for shortcuts': 'Bun venit. Apasă → ca să treci prin exemplu, ⌘K pentru căutare, ? pentru scurtături',
+  'This preview can’t reach the internet. Open the full app at': 'Această previzualizare nu are acces la internet. Deschide aplicația completă la',
+  'Can’t reach the internet right now: satellite, street maps, search and Wikipedia are off until it’s back.': 'Nu există acces la internet acum: satelitul, hărțile cu străzi, căutarea și Wikipedia sunt oprite până revine.',
+  'No internet connection: maps, search and Wikipedia need one.': 'Nu există conexiune la internet: hărțile, căutarea și Wikipedia au nevoie de ea.',
+
+  /* presenter */
+  'What to say on this scene. Shown large in the presenter view.': 'Ce spui la această scenă. Apare mare în vederea prezentatorului.',
+  'Notes belong to a scene. Save this view as a scene (S) first.': 'Notițele țin de o scenă. Salvează mai întâi vederea ca scenă (S).',
+  'The presenter view needs a newer browser': 'Vederea prezentatorului are nevoie de un browser mai nou', 'Allow pop-ups for this site to open the presenter view': 'Permite ferestrele pop-up pentru acest site ca să deschizi vederea prezentatorului',
+  'Presenter view opened. Drag it to your laptop screen': 'Vederea prezentatorului s-a deschis. Trage-o pe ecranul laptopului', 'Stage · Presenter': 'Stage · Prezentator',
+  'Previous': 'Anterioara', 'Next': 'Următoarea', 'The stage is not open. Open Stage in another window': 'Stage nu e deschis. Deschide Stage în altă fereastră',
+  'Notes belong to a scene. Open a scene on the stage first': 'Notițele țin de o scenă. Deschide mai întâi o scenă în Stage', 'Done editing': 'Gata cu editarea', 'Edit the notes': 'Editează notițele',
+  'Smaller notes': 'Notițe mai mici', 'Bigger notes': 'Notițe mai mari', 'Open a topic on the stage to give it a target time': 'Deschide un subiect în Stage ca să-i dai o durată țintă',
+  'Target': 'Țintă', 'Over the target time': 'Peste durata țintă', 'Elapsed time · {0} min left of {1}': 'Timp scurs · mai sunt {0} min din {1}', 'Elapsed time': 'Timp scurs',
+  'Pause the timer': 'Oprește cronometrul', 'Start the timer': 'Pornește cronometrul', 'Reset the timer': 'Resetează cronometrul', 'Waiting for Stage': 'Se așteaptă Stage',
+  'Open Stage in another window': 'Deschide Stage în altă fereastră', 'This window follows the stage: it shows the scene, your notes and what comes next.': 'Această fereastră urmărește Stage: arată scena, notițele tale și ce urmează.',
+  'Not on a scene': 'Nu e pe o scenă', 'No notes for this scene. Press E to write them here, or ⇧N on the stage.': 'Nicio notiță pentru această scenă. Apasă E ca să le scrii aici sau ⇧N în Stage.',
+  'Open a topic in the Library (B) on the stage.': 'Deschide un subiect din Bibliotecă (B) în Stage.', 'End of the topic': 'Sfârșitul subiectului',
+  'Connection to the stage': 'Legătura cu Stage', 'Target duration of this topic': 'Durata țintă a subiectului', 'Target duration': 'Durata țintă',
+  'Target in minutes (0 = none). Enter to keep, Esc to cancel': 'Ținta în minute (0 = fără). Enter păstrează, Esc anulează', 'Target in minutes': 'Ținta în minute',
+  'Scene': 'Scenă', '# A clear title\n- One idea per line\n- **Bold** what matters\n- ==Highlight== the punchline': '# Un titlu clar\n- O idee pe rând\n- **Îngroașă** ce contează\n- ==Evidențiază== ideea principală',
+  'This scene': 'Această scenă', 'Scene {0}: {1}': 'Scena {0}: {1}', 'Scene {0}: {1}, current': 'Scena {0}: {1}, cea curentă', 'Scene {0} of {1}': 'Scena {0} din {1}'
+};
 
 /* 10-layout.js */
 /* ---------- app state, layouts, panes ---------- */
@@ -320,7 +553,7 @@ function defaultState(kind) {
     case 'wiki': return { type: 'wiki', lang: App.lang, title: '', scroll: 0, z: 1 };
     case 'board': return { type: 'board', bg: 'white', strokes: [] };
     case 'pitch': return { type: 'board', bg: 'pitch', strokes: [], formA: '4-3-3', formB: '4-4-2', show: 'both' };
-    case 'note': return { type: 'note', text: '# A clear title\n- One idea per line\n- **Bold** what matters\n- ==Highlight== the punchline' };
+    case 'note': return { type: 'note', text: tx('# A clear title\n- One idea per line\n- **Bold** what matters\n- ==Highlight== the punchline') };
     case 'file': return { type: 'file', id: null, page: 1 };
     case 'web': return { type: 'web', url: '' };
     case 'search': return { type: 'search', q: '' };
@@ -406,9 +639,10 @@ VIEWS.empty = class {
   title() { return 'Choose…'; }
 };
 
-const saveLive = debounce(() => {
+function liveNow() {
   store.set('live', { layout: App.layout, ratios: App.ratios, panes: App.panes.map(p => p.get()), topicId: App.topicId, sceneIdx: App.sceneIdx, focus: App.focus });
-}, 700);
+}
+const saveLive = debounce(liveNow, 700);
 
 /* 20-map.js */
 /* ---------- map / globe pane ---------- */
@@ -538,7 +772,7 @@ function gcSeg(a, b) {
 /* great-circle distance along points [lng, lat], in km (mean Earth radius); nautical miles = km / 1.852 */
 let MUNIT = 'km';
 function gcDist(pts) { const R = Math.PI / 180; let d = 0; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; d += 2 * Math.asin(Math.sqrt(Math.sin((b[1] - a[1]) * R / 2) ** 2 + Math.cos(a[1] * R) * Math.cos(b[1] * R) * Math.sin((b[0] - a[0]) * R / 2) ** 2)); } return d * 6371.0088; }
-function fmtDist(km, unit = MUNIT) { const v = unit === 'nmi' ? km / 1.852 : km; return v.toLocaleString('en', { maximumFractionDigits: v < 10 ? 1 : 0 }) + (unit === 'nmi' ? ' nmi' : ' km'); }
+function fmtDist(km, unit = MUNIT) { const v = unit === 'nmi' ? km / 1.852 : km; return v.toLocaleString(I18n.lang, { maximumFractionDigits: v < 10 ? 1 : 0 }) + (unit === 'nmi' ? ' nmi' : ' km'); }
 /* rough length of a densified line (degrees, longitude scaled by latitude), and its first fraction f */
 function lineLen(co) { let d = 0; for (let i = 1; i < co.length; i++) d += Math.hypot((co[i][0] - co[i - 1][0]) * Math.cos(co[i][1] * Math.PI / 180), co[i][1] - co[i - 1][1]); return d; }
 function cutLine(co, total, f) {
@@ -708,7 +942,7 @@ VIEWS.map = class {
     if (!this.map) return;
     (this.st.pins || []).forEach((p, i) => {
       const k = PIN_KINDS.includes(p.kind) && p.kind !== 'dot' ? p.kind : '';
-      const e = el(`<div class="pin${k ? ' ico k-' + k : ''}${p.size === 'large' ? ' big' : ''}" style="--c:${esc(p.c || '#ff453a')}">${k ? icon(k) : ''}<span class="lbl"></span></div>`);
+      const e = el(`<div translate="no" class="pin${k ? ' ico k-' + k : ''}${p.size === 'large' ? ' big' : ''}" style="--c:${esc(p.c || '#ff453a')}">${k ? icon(k) : ''}<span class="lbl"></span></div>`);
       const lbl = $('.lbl', e); lbl.textContent = p.label || '';
       if (p._new) { e.classList.add('new'); delete p._new; }
       e.addEventListener('click', ev => { if (this.tool === 'pin') { ev.stopPropagation(); this.snap(); this.st.pins.splice(i, 1); this.renderPins(); this.host.changed(); } });
@@ -733,7 +967,7 @@ VIEWS.map = class {
     const zooms = [...new Set([4, 6, 8, z])].filter(n => n > 1 && n < 19).sort((a, b) => a - b);
     Menu.open(e, [{ label: 'Pin' }, ...PIN_KINDS.map(k => ({ id: 'k:' + k, text: PIN_NAMES[k], icon: k, on: k === kind })), '-',
       { id: 's:normal', text: 'Normal size', on: p.size !== 'large' }, { id: 's:large', text: 'Large', on: p.size === 'large' }, '-',
-      { label: 'Show' }, { id: 'z:0', text: 'At every zoom', on: !mz }, ...zooms.map(n => ({ id: 'z:' + n, text: `From zoom ${n}${n === z ? ' (now)' : ''}`, on: mz === n })), '-',
+      { label: 'Show' }, { id: 'z:0', text: 'At every zoom', on: !mz }, ...zooms.map(n => ({ id: 'z:' + n, text: tx(n === z ? 'From zoom {0} (now)' : 'From zoom {0}', n), on: mz === n })), '-',
       { id: 'label', text: 'Edit label', icon: 'edit' }, { id: 'del', text: 'Delete pin', icon: 'trash' }], id => {
       if (id === 'label') return this.editLabel(i, $('.lbl', e));
       this.snap();
@@ -750,7 +984,7 @@ VIEWS.map = class {
     this.texts.forEach(mk => mk.remove()); this.texts = [];
     if (!this.map) return; const on = this.tool === 'text';
     (this.st.texts || []).forEach((x, i) => {
-      const e = el(`<div class="mtext" style="--c:${esc(x.c || '#ffffff')}"></div>`); e.textContent = x.t || '';
+      const e = el(`<div class="mtext" translate="no" style="--c:${esc(x.c || '#ffffff')}"></div>`); e.textContent = x.t || '';
       if (x._new) { e.classList.add('new'); delete x._new; }
       e.classList.toggle('drag', on);
       const mk = new maplibregl.Marker({ element: e, anchor: 'center', draggable: on }).setLngLat(x.ll).addTo(this.map);
@@ -1109,13 +1343,18 @@ const Facts = {
 };
 function fmtBig(n, money) {
   if (n == null) return '';
-  const s = money ? '$' : '', f = (x, u) => s + (x >= 100 ? Math.round(x) : x.toFixed(x >= 10 ? 1 : 2).replace(/\.?0+$/, '')) + ' ' + u;
+  const L = I18n.lang, s = money ? '$' : '', f = (x, u) => {
+    const v = x >= 100 ? Math.round(x) : +x.toFixed(x >= 10 ? 1 : 2), num = v.toLocaleString(L, { maximumFractionDigits: 2 });
+    if (L !== 'ro') return s + num + ' ' + u;
+    const de = Number.isInteger(v) && (v % 100 >= 20 || (v >= 100 && v % 100 === 0)) ? 'de ' : '';
+    return s + num + ' ' + de + (u === 'trillion' ? 'mii de miliarde' : v === 1 ? { billion: 'miliard', million: 'milion' }[u] : { billion: 'miliarde', million: 'milioane' }[u]);
+  };
   if (n >= 1e12) return f(n / 1e12, 'trillion');
   if (n >= 1e9) return f(n / 1e9, 'billion');
   if (n >= 1e6) return f(n / 1e6, 'million');
-  return s + Math.round(n).toLocaleString('en');
+  return s + Math.round(n).toLocaleString(L);
 }
-function fmtArea(n) { return n == null ? '' : Math.round(n).toLocaleString('en') + ' km²'; }
+function fmtArea(n) { return n == null ? '' : Math.round(n).toLocaleString(I18n.lang) + ' km²'; }
 
 /* 30-wiki.js */
 /* ---------- Wikipedia reader pane ---------- */
@@ -1132,7 +1371,7 @@ VIEWS.wiki = class {
     this.buildToolbar();
     if (this.st.title) this.load(this.st.title, { scroll: this.st.scroll, push: false }); else this.blank();
   }
-  blank() { this.art.innerHTML = `<div class="wk-msg"><b>Wikipedia</b>Type an article name below, or press ${MOD}K.</div>`; setTimeout(() => this.inp?.focus(), 60); }
+  blank() { this.art.innerHTML = `<div class="wk-msg"><b>Wikipedia</b>${tx('Type an article name below, or press ⌘K.')}</div>`; setTimeout(() => this.inp?.focus(), 60); }
   async load(title, { scroll = 0, push = true } = {}) {
     if (!title) return this.blank();
     if (push && this.st.title && this.st.title !== title) this.back.push(this.st.title);
@@ -1152,7 +1391,7 @@ VIEWS.wiki = class {
       requestAnimationFrame(() => { this.el.style.scrollBehavior = 'auto'; this.el.scrollTop = scroll; this.el.style.scrollBehavior = ''; });
     } catch (e) {
       if (token !== this.token) return;
-      this.art.innerHTML = e.nf ? `<div class="wk-msg"><b>No article called “${esc(title)}”</b>Try another spelling, or search below.</div>`
+      this.art.innerHTML = e.nf ? `<div class="wk-msg"><b>${tx('No article called “{0}”', esc(title))}</b>Try another spelling, or search below.</div>`
         : `<div class="wk-msg"><b>Wikipedia is out of reach</b>${NET.ok ? 'Check the internet connection and try again.' : 'This preview cannot reach the internet. Open the downloaded Stage.html in Chrome, Safari or Edge for live Wikipedia.'}</div>`;
     }
     this.syncToolbar();
@@ -1182,7 +1421,7 @@ VIEWS.wiki = class {
     }
     const title = (p.displaytitle || p.title || '').replace(/<[^>]+>/g, '');
     this.art.innerHTML = `${hero}<h1>${esc(title)}</h1>${sum?.description ? `<p class="desc">${esc(sum.description)}</p>` : ''}`;
-    const body = document.createElement('div'); body.className = 'wk-body'; [...root.childNodes].forEach(n => body.append(document.importNode(n, true)));
+    const body = document.createElement('div'); body.className = 'wk-body'; body.setAttribute('translate', 'no'); [...root.childNodes].forEach(n => body.append(document.importNode(n, true)));
     this.art.append(body);
   }
   onLink(e) {
@@ -1644,7 +1883,7 @@ VIEWS.board = class {
       if (a === 'undo') this.undo();
       if (a === 'clear') {
         if (this.tool === 'select' && this.deleteSel()) return;
-        if (!this.st.strokes.length) return; this.undoS.push({ k: 'clear', strokes: this.st.strokes }); this.st.strokes = []; this.sel = -1; this.draw(); this.host.changed(); toast(`Cleared · ${MOD}Z to undo`);
+        if (!this.st.strokes.length) return; this.undoS.push({ k: 'clear', strokes: this.st.strokes }); this.st.strokes = []; this.sel = -1; this.draw(); this.host.changed(); toast(tx('Cleared · ⌘Z to undo'));
       }
     });
     this.tb = tb; this.host.body.append(tb); this.syncToolbar();
@@ -1718,7 +1957,7 @@ VIEWS.file = class {
     } else if (this.kind === 'image') { const i = new Image(); i.src = this.url; i.alt = rec.name; this.el.append(i); }
     else if (this.kind === 'video') this.el.append(el(`<video controls playsinline src="${this.url}"></video>`));
     else if (this.kind === 'audio') this.el.append(el(`<audio controls src="${this.url}"></audio>`));
-    else this.el.innerHTML = `<div class="pane-msg"><div><b>“${esc(rec.name)}” can’t be shown here</b>For PowerPoint or Keynote, export the deck as a PDF (File → Export → PDF) and drop that in instead. Each slide becomes a page you can flip with the arrow keys.</div></div>`;
+    else this.el.innerHTML = `<div class="pane-msg"><div><b>${tx('“{0}” can’t be shown here', esc(rec.name))}</b>For PowerPoint or Keynote, export the deck as a PDF (File → Export → PDF) and drop that in instead. Each slide becomes a page you can flip with the arrow keys.</div></div>`;
     this.syncToolbar();
   }
   async renderPage() {
@@ -1782,7 +2021,7 @@ function mdLite(text) {
 VIEWS.note = class {
   constructor(host, st) {
     this.type = 'note'; this.host = host; this.st = Object.assign(defaultState('note'), st);
-    this.el = el('<div class="note"><div class="note-r"></div></div>'); this.r = $('.note-r', this.el); host.body.append(this.el);
+    this.el = el('<div class="note"><div class="note-r" translate="no"></div></div>'); this.r = $('.note-r', this.el); host.body.append(this.el);
     this.el.addEventListener('dblclick', () => this.edit());
     const tb = el(`<div class="tb glass chrome" style="left:auto;right:10px"><button class="tb-txt" data-a="edit">${icon('edit')}<span>Edit</span></button></div>`);
     tb.onclick = () => this.editing ? this.done() : this.edit(); this.tb = tb; host.body.append(tb);
@@ -1925,12 +2164,12 @@ VIEWS.search = class {
     const arts = wk?.query?.search || [];
     if (arts.length) {
       const s = el('<section><h3>Wikipedia</h3></section>');
-      arts.forEach(a => { const r = el(`<button class="sr-row">${icon('wiki')}<span><b></b><small></small></span></button>`); $('b', r).textContent = a.title; $('small', r).textContent = stripTags(a.snippet); r.onclick = () => App.openWiki(a.title); s.append(r); });
+      arts.forEach(a => { const r = el(`<button class="sr-row">${icon('wiki')}<span translate="no"><b></b><small></small></span></button>`); $('b', r).textContent = a.title; $('small', r).textContent = stripTags(a.snippet); r.onclick = () => App.openWiki(a.title); s.append(r); });
       body.append(s);
     }
     if (pl.length) {
       const s = el('<section><h3>Places</h3></section>');
-      pl.slice(0, 4).forEach(p => { const r = el(`<button class="sr-row">${icon('pin')}<span><b></b><small></small></span></button>`); $('b', r).textContent = p.t; $('small', r).textContent = p.d; r.onclick = p.run; s.append(r); });
+      pl.slice(0, 4).forEach(p => { const r = el(`<button class="sr-row">${icon('pin')}<span translate="no"><b></b><small></small></span></button>`); $('b', r).textContent = p.t; $('small', r).textContent = p.d; r.onclick = p.run; s.append(r); });
       body.append(s);
     }
     if (!body.children.length) body.append(el(`<p class="sr-none">${NET.ok ? 'Nothing found here. Try the DuckDuckGo button for the full web.' : 'Search needs the internet. In the online preview it is switched off.'}</p>`));
@@ -1943,7 +2182,7 @@ VIEWS.search = class {
   key(e) { if (e.key === 'Escape' && $('.lightbox', this.el)) { $('.lightbox', this.el).remove(); return true; } return false; }
   apply(st) { if (st.q !== this.st.q) { this.st = Object.assign(defaultState('search'), st); this.go(st.q, true); } }
   serialize() { return clone(this.st); }
-  title() { return this.st.q ? 'Search: ' + this.st.q : 'Web search'; }
+  title() { return this.st.q ? tx('Search: {0}', this.st.q) : tx('Web search'); }
 };
 App.webSearch = q => { const h = targetPane('search'); if (h.view?.type === 'search') h.view.go(q); else { h.set({ type: 'search', q }); h.changed(); } };
 
@@ -1955,7 +2194,7 @@ const Topics = {
   create(name = 'New topic') { const t = { id: 't' + uid(), name, scenes: [] }; App.topics.unshift(t); this.save(); return t; },
   open(id, i = 0) { App.topicId = id; const t = this.cur(); App.sceneIdx = -1; if (t?.scenes.length) goScene(i); else { Dock.sync(); Library.render(); saveLive(); } }
 };
-function autoName() { const t = visiblePanes().map(p => p.view?.title?.()).filter(x => x && x !== 'Choose…'); return t[0] || 'Scene'; }
+function autoName() { const t = visiblePanes().map(p => p.view?.title?.()).filter(x => x && x !== 'Choose…'); return tx(t[0] || 'Scene'); }
 function captureScene(update = false) {
   let t = Topics.cur(); if (!t) { t = Topics.create('New topic'); App.topicId = t.id; App.sceneIdx = -1; }
   const old = t.scenes[App.sceneIdx];
@@ -1963,7 +2202,7 @@ function captureScene(update = false) {
   if (update && old?.notes) sc.notes = old.notes;
   if (update && old) t.scenes[App.sceneIdx] = sc; else { t.scenes.splice(App.sceneIdx + 1, 0, sc); App.sceneIdx++; }
   Topics.save(); Dock.sync(); Library.render(); Overview.render(); saveLive();
-  toast(update && old ? `Updated scene ${App.sceneIdx + 1}` : `Saved as scene ${App.sceneIdx + 1} of “${t.name}”`);
+  toast(update && old ? tx('Updated scene {0}', App.sceneIdx + 1) : tx('Saved as scene {0} of “{1}”', App.sceneIdx + 1, t.name));
   Thumbs.capture(sc.id);
 }
 function goScene(i, animate = true) {
@@ -1985,7 +2224,7 @@ function importLibrary(obj) {
   let list = Array.isArray(obj) ? obj : obj?.topics ? obj.topics : obj?.scenes ? [obj] : null;
   if (!list?.length) return toast('No topics found in that file');
   list = list.filter(t => t && Array.isArray(t.scenes)).map(t => ({ id: 't' + uid(), name: String(t.name || 'Imported topic'), scenes: t.scenes.filter(s => s && typeof s === 'object').map(s => { const o = { ...s, id: 's' + uid() }; if (typeof o.notes !== 'string' || !o.notes) delete o.notes; return o; }) }));
-  App.topics.unshift(...list); Topics.save(); Library.render(); toast(`Imported ${list.length} topic${list.length > 1 ? 's' : ''}`);
+  App.topics.unshift(...list); Topics.save(); Library.render(); toast(txn(list.length, 'Imported 1 topic', 'Imported {0} topics'));
 }
 function exportLibrary() {
   const data = JSON.stringify({ app: 'Stage', version: 1, exported: new Date().toISOString(), topics: App.topics }, null, 1);
@@ -2032,8 +2271,8 @@ const Dock = {
   },
   sync() {
     const t = Topics.cur(), b = $('#sceneBtn'); if (!b) return;
-    if (t) { const sc = t.scenes[App.sceneIdx]; $('b', b).textContent = sc ? sc.name : t.name; $('small', b).textContent = sc ? `${t.name} · ${App.sceneIdx + 1} of ${t.scenes.length}` : `${t.scenes.length} scene${t.scenes.length === 1 ? '' : 's'} · not on a scene`; }
-    else { $('b', b).textContent = 'Free stage'; $('small', b).textContent = 'No topic open'; }
+    if (t) { const sc = t.scenes[App.sceneIdx]; $('b', b).textContent = sc ? sc.name : t.name; $('small', b).textContent = sc ? `${t.name} · ${tx('{0} of {1}', App.sceneIdx + 1, t.scenes.length)}` : `${txn(t.scenes.length, '1 scene', '{0} scenes')} · ${tx('not on a scene')}`; }
+    else { $('b', b).textContent = tx('Free stage'); $('small', b).textContent = 'No topic open'; }
     $('[data-act=prev]').disabled = !t || App.sceneIdx <= 0; $('[data-act=next]').disabled = !t || App.sceneIdx >= (t?.scenes.length || 0) - 1;
     $$('#lays [data-lay]').forEach(x => x.classList.toggle('on', x.dataset.lay === App.layout && App.zoomed < 0));
     const lb = $('[data-act=layouts]'); if (lb) lb.innerHTML = `<svg viewBox="0 0 24 24" class="layg">${LAYOUT_GLYPH[App.layout]}</svg>`;
@@ -2071,28 +2310,28 @@ const Palette = {
   local(q) {
     const s = q.trim().toLowerCase(), out = [], has = x => !s || x.toLowerCase().includes(s);
     App.topics.forEach(t => {
-      if (has(t.name)) out.push({ g: 'Topics', icon: 'library', c: '#5e5ce6', t: t.name, d: `${t.scenes.length} scene${t.scenes.length === 1 ? '' : 's'}`, run: () => Topics.open(t.id) });
-      if (s) t.scenes.forEach((sc, i) => { if (has(sc.name)) out.push({ g: 'Topics', icon: 'play', c: '#5e5ce6', t: sc.name, d: `${t.name} · scene ${i + 1}`, run: () => { App.topicId = t.id; goScene(i); } }); });
+      if (has(t.name)) out.push({ g: 'Topics', icon: 'library', c: '#5e5ce6', t: t.name, d: txn(t.scenes.length, '1 scene', '{0} scenes'), run: () => Topics.open(t.id) });
+      if (s) t.scenes.forEach((sc, i) => { if (has(sc.name)) out.push({ g: 'Topics', icon: 'play', c: '#5e5ce6', t: sc.name, d: `${t.name} · ${tx('scene {0}', i + 1)}`, run: () => { App.topicId = t.id; goScene(i); } }); });
     });
     const acts = [
-      ...LAYOUT_KEYS.map((k, i) => ({ t: `Layout: ${LAYOUTS[k].name}`, d: `Key ${i + 1}`, icon: 'layers', run: () => setLayout(k) })),
-      ...['map', 'wiki', 'search', 'board', 'pitch', 'note', 'file', 'web'].map(k => ({ t: `New ${TYPE_META[k].name.toLowerCase()}`, d: 'Opens in a free or selected pane', icon: TYPE_META[k].icon, c: TYPE_META[k].c, run: () => App.newPane(k) })),
-      { t: 'Satellite view', d: 'Map style', icon: 'sat', run: () => (mapView() || (App.newPane('map'), mapView()))?.setStyle('satellite') },
-      { t: 'Atlas view', d: 'Map style', icon: 'globe', run: () => (mapView() || (App.newPane('map'), mapView()))?.setStyle('atlas') },
-      { t: 'Clear drawings over the stage', d: 'Key C', icon: 'trash', run: () => Ink.clear() },
-      { t: 'Save this view as a scene', d: 'Key S', icon: 'plus', run: () => captureScene(false) },
-      { t: 'Speaker notes for this scene', d: 'Shift N', icon: 'notes', run: () => Notes.open() },
-      { t: 'Scene overview', d: 'Shift O · every scene of this topic, jump to any', icon: 'grid', run: () => Overview.open() },
-      { t: 'Presenter view', d: 'Shift P · notes, next scene and a timer in a second window', icon: 'present', run: () => Presenter.open() },
-      { t: 'Add files to the library', d: 'PDF, images, video', icon: 'import', run: () => pickFiles(r => r[0] && App.openFile(r[0])) },
-      { t: 'Keyboard shortcuts', d: 'Key ?', icon: 'help', run: () => Help.open() }
+      ...LAYOUT_KEYS.map((k, i) => ({ t: tx('Layout: {0}', tx(LAYOUTS[k].name)), d: tx('Key {0}', i + 1), icon: 'layers', run: () => setLayout(k) })),
+      ...['map', 'wiki', 'search', 'board', 'pitch', 'note', 'file', 'web'].map(k => ({ t: tx(`New ${TYPE_META[k].name.toLowerCase()}`), d: 'Opens in a free or selected pane', icon: TYPE_META[k].icon, c: TYPE_META[k].c, run: () => App.newPane(k) })),
+      { t: tx('Satellite view'), d: 'Map style', icon: 'sat', run: () => (mapView() || (App.newPane('map'), mapView()))?.setStyle('satellite') },
+      { t: tx('Atlas view'), d: 'Map style', icon: 'globe', run: () => (mapView() || (App.newPane('map'), mapView()))?.setStyle('atlas') },
+      { t: tx('Clear drawings over the stage'), d: 'Key C', icon: 'trash', run: () => Ink.clear() },
+      { t: tx('Save this view as a scene'), d: 'Key S', icon: 'plus', run: () => captureScene(false) },
+      { t: tx('Speaker notes for this scene'), d: 'Shift N', icon: 'notes', run: () => Notes.open() },
+      { t: tx('Scene overview'), d: 'Shift O · every scene of this topic, jump to any', icon: 'grid', run: () => Overview.open() },
+      { t: tx('Presenter view'), d: 'Shift P · notes, next scene and a timer in a second window', icon: 'present', run: () => Presenter.open() },
+      { t: tx('Add files to the library'), d: 'PDF, images, video', icon: 'import', run: () => pickFiles(r => r[0] && App.openFile(r[0])) },
+      { t: tx('Keyboard shortcuts'), d: 'Key ?', icon: 'help', run: () => Help.open() }
     ].filter(a => has(a.t));
     acts.slice(0, s ? 6 : 99).forEach(a => out.push({ g: 'Actions', c: a.c || '#48484a', ...a }));
     return out;
   },
   async query(q) {
     const tok = this.tok = uid(); const local = this.local(q); const s = q.trim();
-    const url = /^(https?:\/\/|www\.)\S+$/i.test(s) || /^[\w-]+(\.[\w-]+)+\/\S*$/.test(s) ? [{ g: 'Link', icon: 'link', c: '#5ac8fa', t: 'Open this link', d: s, run: () => openUrl(s) }] : [];
+    const url = /^(https?:\/\/|www\.)\S+$/i.test(s) || /^[\w-]+(\.[\w-]+)+\/\S*$/.test(s) ? [{ g: 'Link', icon: 'link', c: '#5ac8fa', t: tx('Open this link'), d: s, run: () => openUrl(s) }] : [];
     const pending = s.length >= 2 && NET.ok && !url.length;
     this.set([...url, ...(s.length >= 2 && !url.length ? [this.webItem(s)] : []), ...local], pending ? 'Searching places and Wikipedia…' : '');
     if (!pending) return;
@@ -2101,7 +2340,7 @@ const Palette = {
     const extra = [...pl, ...wk, this.webItem(s)];
     this.set([...extra, ...local], '');
   },
-  webItem(s) { return { g: 'Web', icon: 'search', c: '#de5833', t: `Search the web for “${s}”`, d: DESKTOP ? 'DuckDuckGo, inside a pane · Shift+Enter' : 'Articles, pictures and DuckDuckGo · Shift+Enter', run: () => App.webSearch(s) }; },
+  webItem(s) { return { g: 'Web', icon: 'search', c: '#de5833', t: tx('Search the web for “{0}”', s), d: DESKTOP ? 'DuckDuckGo, inside a pane · Shift+Enter' : 'Articles, pictures and DuckDuckGo · Shift+Enter', run: () => App.webSearch(s) }; },
   async places(q) {
     const lang = ['en', 'de', 'fr', 'it'].includes(App.lang) ? `&lang=${App.lang}` : '';
     try {
@@ -2122,7 +2361,7 @@ const Palette = {
   set(items, note) { this.items = items; this.sel = 0; this.note = note; this.paint(); },
   paint() {
     let g = '', html = '';
-    this.items.forEach((it, i) => { if (it.g !== g) { g = it.g; html += `<div class="pal-g">${esc(g)}</div>`; } html += `<button class="pal-r${i === this.sel ? ' sel' : ''}" data-i="${i}"><span class="t" style="--c:${it.c || '#48484a'}">${icon(it.icon || 'search')}</span><span style="min-width:0"><b>${esc(it.t)}</b>${it.d ? `<small>${esc(it.d)}</small>` : ''}</span></button>`; });
+    this.items.forEach((it, i) => { if (it.g !== g) { g = it.g; html += `<div class="pal-g">${esc(g)}</div>`; } html += `<button class="pal-r${i === this.sel ? ' sel' : ''}" data-i="${i}"><span class="t" style="--c:${it.c || '#48484a'}">${icon(it.icon || 'search')}</span><span style="min-width:0"><b translate="no">${esc(it.t)}</b>${it.d ? `<small>${esc(it.d)}</small>` : ''}</span></button>`; });
     if (this.note) html = `<div class="pal-empty">${esc(this.note)}</div>` + html;
     if (!html) html = `<div class="pal-empty">${NET.ok ? 'Nothing found' : 'Place search and Wikipedia need the internet; showing your topics and actions only.'}</div>`;
     $('#palRes').innerHTML = html; $('#palRes .sel')?.scrollIntoView({ block: 'nearest' });
@@ -2140,28 +2379,29 @@ const Library = {
     const t = Topics.cur(), sample = App.topics.some(x => x.sample);
     /* keyboard users keep their place when the drawer redraws */
     const fk = this.kbd ? document.activeElement?.closest?.('#lib [data-fk]')?.dataset.fk : null, fresh = this.fresh, scroll = fresh ? 0 : $('.lib-b', L)?.scrollTop || 0; this.fresh = false;
-    const row = (cls, n, name, sub, acts, data) => `<div class="row ${cls}" ${data}>${n != null ? `<span class="n">${n}</span>` : ''}<div class="nm"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div><div class="acts">${acts}</div></div>`;
+    const row = (cls, n, name, sub, acts, data) => `<div class="row ${cls}" ${data}>${n != null ? `<span class="n">${n}</span>` : ''}<div class="nm"><b translate="no">${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div><div class="acts">${acts}</div></div>`;
     const act = (a, ic, title, extra = '') => `<button class="ib ${extra}" data-a="${a}" title="${title}" aria-label="${title}">${icon(ic)}</button>`;
     const del = key => this.confirm === key ? `<button class="btn danger" data-a="del" style="height:32px">Delete?</button>` : act('del', 'trash', 'Delete');
     L.innerHTML = `<div class="lib-h"><h2>Library</h2><button class="ib" data-a="close" aria-label="Close">${icon('close')}</button></div><div class="lib-b">
       <section class="lib-s"><h3>Topics <button class="ib" data-a="newTopic" title="New topic">${icon('plus')}</button></h3>
-        ${App.topics.map(x => this.editing === x.id ? `<div class="row on" data-t="${x.id}"><input value="${esc(x.name)}" data-edit="topic"></div>` : row(x.id === App.topicId ? 'on' : '', null, x.name, `${x.scenes.length} scene${x.scenes.length === 1 ? '' : 's'}${x.sample ? ' · sample' : ''}`, act('ren', 'edit', 'Rename') + act('dup', 'dup', 'Duplicate') + del('t' + x.id), `data-t="${x.id}"`)).join('') || '<p class="lib-note">No topics yet. A topic is a list of scenes you step through.</p>'}
+        ${App.topics.map(x => this.editing === x.id ? `<div class="row on" data-t="${x.id}"><input value="${esc(x.name)}" data-edit="topic"></div>` : row(x.id === App.topicId ? 'on' : '', null, x.name, `${txn(x.scenes.length, '1 scene', '{0} scenes')}${x.sample ? ' · ' + tx('sample') : ''}`, act('ren', 'edit', 'Rename') + act('dup', 'dup', 'Duplicate') + del('t' + x.id), `data-t="${x.id}"`)).join('') || '<p class="lib-note">No topics yet. A topic is a list of scenes you step through.</p>'}
         ${sample ? '<p class="lib-note">The sample topics show what scenes can do. Edit or delete them freely.</p>' : ''}
       </section>
-      ${t ? `<section class="lib-s"><h3>Scenes in “${esc(t.name)}”${t.scenes.length ? `<button class="ib" data-a="overview" title="All scenes (⇧O)" aria-label="Scene overview">${icon('grid')}</button>` : ''}</h3>
+      ${t ? `<section class="lib-s"><h3><span>${tx('Scenes in “{0}”', `<span translate="no">${esc(t.name)}</span>`)}</span>${t.scenes.length ? `<button class="ib" data-a="overview" title="All scenes (⇧O)" aria-label="Scene overview">${icon('grid')}</button>` : ''}</h3>
         ${t.scenes.length ? `<div class="sgrid" role="list" aria-label="Scenes">${t.scenes.map((s, i) => {
-          const on = i === App.sceneIdx, kinds = (s.panes || []).slice(0, LAYOUTS[s.layout]?.n || 1).map(p => TYPE_META[p.type === 'board' && p.bg === 'pitch' ? 'pitch' : p.type]?.name).filter(Boolean).join(', ');
+          const on = i === App.sceneIdx, kinds = (s.panes || []).slice(0, LAYOUTS[s.layout]?.n || 1).map(p => TYPE_META[p.type === 'board' && p.bg === 'pitch' ? 'pitch' : p.type]?.name).filter(Boolean).map(n => tx(n)).join(', ');
           return `<div class="scard${on ? ' on' : ''}" role="listitem" data-s="${i}">
-            <button class="th" data-a="go" data-fk="th${esc(s.id)}" data-th="${esc(s.id)}"${Thumbs.style(s.id)} title="${esc(`${LAYOUTS[s.layout]?.name || ''} · ${kinds}`)}" aria-label="${esc(`Scene ${i + 1}: ${s.name}${on ? ', current' : ''}. Alt and arrow keys move it`)}">${sceneGlyph(s)}<span class="n">${i + 1}</span></button>
-            <div class="sc-f">${this.editing === s.id ? `<input value="${esc(s.name)}" data-edit="scene" aria-label="Scene name">` : `<b>${esc(s.name)}</b>`}</div>
+            <button class="th" data-a="go" data-fk="th${esc(s.id)}" data-th="${esc(s.id)}"${Thumbs.style(s.id)} title="${esc(`${tx(LAYOUTS[s.layout]?.name || '')} · ${kinds}`)}" aria-label="${esc(tx(on ? 'Scene {0}: {1}, current. Alt and arrow keys move it' : 'Scene {0}: {1}. Alt and arrow keys move it', i + 1, s.name))}">${sceneGlyph(s)}<span class="n">${i + 1}</span></button>
+            <div class="sc-f">${this.editing === s.id ? `<input value="${esc(s.name)}" data-edit="scene" aria-label="Scene name">` : `<b translate="no">${esc(s.name)}</b>`}</div>
             <div class="acts">${act('ren', 'edit', 'Rename')}${act('dup', 'dup', 'Duplicate scene')}${del('s' + s.id)}</div></div>`;
         }).join('')}</div><p class="lib-note">${matchMedia('(pointer: coarse)').matches ? 'Tap a scene to show it and its buttons. Touch and hold, then drag, to reorder.' : 'Drag scenes to reorder them, or use Alt and the arrow keys.'}</p>` : '<p class="lib-note">Arrange the stage, then save it as a scene.</p>'}
-        <div class="btns"><button class="btn blue" data-a="capture">${icon('plus')}Save view as scene</button>${t.scenes[App.sceneIdx] ? `<button class="btn" data-a="update">Update scene ${App.sceneIdx + 1}</button>` : ''}</div>
+        <div class="btns"><button class="btn blue" data-a="capture">${icon('plus')}Save view as scene</button>${t.scenes[App.sceneIdx] ? `<button class="btn" data-a="update">${tx('Update scene {0}', App.sceneIdx + 1)}</button>` : ''}</div>
       </section>` : ''}
       <section class="lib-s"><h3>Files <button class="ib" data-a="addFiles" title="Add files">${icon('plus')}</button></h3>
         ${files.map(f => row('', null, f.name, `${fileKind(f).toUpperCase()} · ${fmtSize(f.size)}`, del('f' + f.id), `data-f="${f.id}"`)).join('') || '<p class="lib-note">Drop PDFs, images or videos anywhere on the stage. They are kept in this browser.</p>'}
       </section>
       <section class="lib-s"><h3>Appearance</h3><select data-a="theme" aria-label="Appearance" title="Light or dark Wikipedia, search, notes and football pitch">${[['auto', 'Automatic (follows the system)'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => `<option value="${k}"${k === Theme.mode ? ' selected' : ''}>${n}</option>`).join('')}</select><p class="lib-note">Wikipedia, search results, notes and the football pitch.</p></section>
+      <section class="lib-s"><h3>Language</h3><select data-a="ui" aria-label="Language of the controls" title="Language of the controls">${UI_LANGS.map(([k, n]) => `<option value="${k}"${k === I18n.lang ? ' selected' : ''}>${n}</option>`).join('')}</select><p class="lib-note">Menus, buttons and messages. Stage restarts to switch.</p></section>
       <section class="lib-s"><h3>Wikipedia language</h3><select data-a="lang" aria-label="Wikipedia language">${WIKI_LANGS.map(([k, n]) => `<option value="${k}"${k === App.lang ? ' selected' : ''}>${n}</option>`).join('')}</select></section>
       <section class="lib-s"><h3>App</h3>${DESKTOP ? '<p class="lib-note">You are using the Stage app for Windows. Web pages and DuckDuckGo open inside panes.</p>' : Install.ready ? `<div class="btns"><button class="btn blue" data-a="install">${icon('import')}Install Stage as an app</button></div><p class="lib-note">Adds Stage to your Start menu or home screen, in its own window.</p>` : Install.standalone() ? '<p class="lib-note">Stage is installed as an app on this device.</p>' : `<p class="lib-note">To install: in Edge or Chrome use the install icon in the address bar; on iPhone use Share → Add to Home Screen.</p>`}</section>
       <section class="lib-s"><h3>Backup and sharing</h3><div class="btns"><button class="btn" data-a="export">${icon('export')}Export topics</button><button class="btn" data-a="import">${icon('import')}Import</button></div><p class="lib-note">Topics are saved in this browser automatically. Export makes a .json file you can keep, edit or open on another computer; files are not inside it.</p></section>
@@ -2174,7 +2414,7 @@ const Library = {
   },
   init() {
     const L = $('#lib');
-    L.addEventListener('change', e => { if (e.target.dataset.a === 'theme') Theme.set(e.target.value); if (e.target.dataset.a === 'lang') { App.lang = e.target.value; store.set('lang', App.lang); toast('New Wikipedia panes and search use ' + e.target.selectedOptions[0].text); } });
+    L.addEventListener('change', e => { if (e.target.dataset.a === 'theme') Theme.set(e.target.value); if (e.target.dataset.a === 'ui') I18n.set(e.target.value); if (e.target.dataset.a === 'lang') { App.lang = e.target.value; store.set('lang', App.lang); toast(tx('New Wikipedia panes and search use {0}', e.target.selectedOptions[0].text)); } });
     initSceneDrag(L);
     L.addEventListener('pointerdown', () => { this.kbd = false; }, true);
     /* scene cards: arrows move between them, Alt + arrows move the scene itself */
@@ -2184,7 +2424,7 @@ const Library = {
       const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -c, ArrowDown: c }[e.key];
       if (d && !e.metaKey && !e.ctrlKey) {
         e.preventDefault(); e.stopPropagation(); const j = clamp(i + d, 0, n - 1);
-        if (e.altKey) { if (moveScene(i, j)) toast(`Moved “${Topics.cur().scenes[j].name}” to position ${j + 1}`); }
+        if (e.altKey) { if (moveScene(i, j)) toast(tx('Moved “{0}” to position {1}', Topics.cur().scenes[j].name, j + 1)); }
         else $(`.scard[data-s="${j}"] .th`, L)?.focus();
       } else if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
     });
@@ -2475,7 +2715,7 @@ function duplicateScene(i) {
   const c = clone(src); c.id = 's' + uid(); c.name = src.name + ' copy';
   t.scenes.splice(i + 1, 0, c); if (App.sceneIdx > i) App.sceneIdx++;
   Thumbs.copy(src.id, c.id); Topics.save(); saveLive(); Dock.sync(); Library.render(); Overview.render();
-  toast(`Duplicated as scene ${i + 2}`); return c;
+  toast(tx('Duplicated as scene {0}', i + 2)); return c;
 }
 function deleteScene(i) {
   const t = Topics.cur(), s = t?.scenes[i]; if (!s) return;
@@ -2513,7 +2753,7 @@ function initSceneDrag(L) {
     const { card, g, ph } = d, from = +card.dataset.s, name = card.querySelector('b')?.textContent || 'Scene';
     const to = [...g.children].filter(n => n !== card && n.classList.contains('scard')).indexOf(ph);
     end(); Library.dragEnd = performance.now();
-    if (to >= 0 && moveScene(from, to)) toast(`Moved “${name}” to position ${to + 1}`); else Library.render();
+    if (to >= 0 && moveScene(from, to)) toast(tx('Moved “{0}” to position {1}', name, to + 1)); else Library.render();
   };
   L.addEventListener('pointerdown', e => {
     const card = e.target.closest('.scard'); if (!card || card.classList.contains('ph') || e.button > 0 || e.target.closest('.acts,input')) return;
@@ -2552,8 +2792,8 @@ const Overview = {
     if (!this.isOpen()) return; const t = Topics.cur(); if (!t?.scenes.length) return this.close();
     const had = $('#overview').contains(document.activeElement);
     $('#ovT').textContent = t.name;
-    $('#ovS').textContent = `${t.scenes.length} scene${t.scenes.length === 1 ? '' : 's'}` + (App.sceneIdx >= 0 ? ` · on scene ${App.sceneIdx + 1}` : '');
-    $('#ovG').innerHTML = t.scenes.map((s, i) => { const on = i === App.sceneIdx; return `<button class="ovc${on ? ' on' : ''}" data-i="${i}" aria-label="${esc(`Scene ${i + 1}: ${s.name}${on ? ', current' : ''}`)}"><i class="th" data-th="${esc(s.id)}"${Thumbs.style(s.id)}>${sceneGlyph(s)}</i><span class="ovn"><span class="n">${i + 1}</span><b>${esc(s.name)}</b></span></button>`; }).join('');
+    $('#ovS').textContent = txn(t.scenes.length, '1 scene', '{0} scenes') + (App.sceneIdx >= 0 ? ' · ' + tx('on scene {0}', App.sceneIdx + 1) : '');
+    $('#ovG').innerHTML = t.scenes.map((s, i) => { const on = i === App.sceneIdx; return `<button class="ovc${on ? ' on' : ''}" data-i="${i}" aria-label="${esc(tx(on ? 'Scene {0}: {1}, current' : 'Scene {0}: {1}', i + 1, s.name))}"><i class="th" data-th="${esc(s.id)}"${Thumbs.style(s.id)}>${sceneGlyph(s)}</i><span class="ovn"><span class="n">${i + 1}</span><b>${esc(s.name)}</b></span></button>`; }).join('');
     Thumbs.fill($('#ovG'));
     this.sel = clamp(this.sel, 0, t.scenes.length - 1); if (had) this.focus();
   },
@@ -2606,8 +2846,8 @@ const Notes = {
     this.sid = sc?.id || null;
     ta.value = sc?.notes || ''; ta.disabled = !sc;
     ta.placeholder = sc ? 'What to say on this scene. Shown large in the presenter view.' : 'Notes belong to a scene. Save this view as a scene (S) first.';
-    $('#notesT').textContent = sc ? `Notes · ${App.sceneIdx + 1}. ${sc.name}` : 'Speaker notes';
-    $('#notesS').textContent = sc ? `${t.name} · saved with the scene` : 'No scene open';
+    $('#notesT').textContent = sc ? `${tx('Notes')} · ${App.sceneIdx + 1}. ${sc.name}` : tx('Speaker notes');
+    $('#notesS').textContent = sc ? `${t.name} · ${tx('saved with the scene')}` : tx('No scene open');
   }
 };
 
@@ -2672,15 +2912,15 @@ const IS_PRESENTER = location.hash === '#presenter';
 const PresenterWin = {
   st: null, run: true, acc: 0, t0: 0, z: 1, alive: false, esid: null, typed: 0,
   boot() {
-    document.title = 'Stage · Presenter'; document.body.classList.add('pv');
+    I18n.init(); document.title = tx('Stage · Presenter'); document.body.classList.add('pv');
     this.z = clamp(+store.get('pvz', 1) || 1, .6, 2);
     const ib = (id, ic, t) => `<button class="ib" id="${id}" title="${t}" aria-label="${t}">${icon(ic)}</button>`;
     document.body.append(el(`<div id="pv">
-      <header class="pv-top"><div class="pv-where"><span id="pvDot" class="pv-dot" title="Connection to the stage"></span><span id="pvTopic">Waiting for Stage…</span><b id="pvCount"></b></div>
+      <header class="pv-top"><div class="pv-where"><span id="pvDot" class="pv-dot" title="Connection to the stage"></span><span id="pvTopic" translate="no">${tx('Waiting for Stage…')}</span><b id="pvCount"></b></div>
         <div class="pv-tools">${ib('pvEdit', 'edit', 'Edit the notes (E)')}${ib('pvSmaller', 'minus', 'Smaller notes (−)')}${ib('pvBigger', 'plus', 'Bigger notes (+)')}<span class="sep"></span>
           <span id="pvTime" class="pv-time" title="Elapsed time">0:00</span><button id="pvGoal" class="pv-goal" title="Target duration of this topic" aria-label="Target duration"></button><input id="pvGoalIn" class="pv-goal-in" type="number" min="0" max="600" step="1" inputmode="numeric" title="Target in minutes (0 = none). Enter to keep, Esc to cancel" aria-label="Target in minutes" hidden>
           ${ib('pvPause', 'pause', 'Pause the timer (T)')}${ib('pvReset', 'reset', 'Reset the timer')}</div></header>
-      <main class="pv-main glass"><div class="pv-text"><h1 id="pvName"></h1><div id="pvNotes" class="pv-notes"></div><textarea id="pvEditIn" class="pv-notes pv-edit" spellcheck="true" aria-label="Notes for this scene" hidden></textarea></div>
+      <main class="pv-main glass"><div class="pv-text"><h1 id="pvName" translate="no"></h1><div id="pvNotes" class="pv-notes" translate="no"></div><textarea id="pvEditIn" class="pv-notes pv-edit" spellcheck="true" aria-label="Notes for this scene" hidden></textarea></div>
         <div id="pvNow" class="th pv-now" title="This scene"></div></main>
       <footer class="pv-foot"><button class="btn pv-big" id="pvPrev" title="Previous scene (←)">${icon('prev')}<span>Previous</span></button>
         <div class="pv-next glass"><div id="pvNextTh" class="th" aria-hidden="true"></div><div class="pv-nt"><small>Next</small><b id="pvNextName"></b></div></div>
@@ -2770,7 +3010,7 @@ const PresenterWin = {
     t.classList.toggle('over', !!d && s >= d); t.classList.toggle('warn', !!d && s < d && s >= d * .9);
     b.textContent = d ? `/ ${this.st.dur} min` : 'Target'; b.classList.toggle('set', !!d);
     b.hidden = !this.st?.tid || !$('#pvGoalIn').hidden;
-    t.title = d ? (s >= d ? 'Over the target time' : `Elapsed time · ${Math.ceil((d - s) / 60)} min left of ${this.st.dur}`) : 'Elapsed time';
+    t.title = d ? (s >= d ? 'Over the target time' : tx('Elapsed time · {0} min left of {1}', Math.ceil((d - s) / 60), this.st.dur)) : 'Elapsed time';
   },
   pause() {
     if (this.run) { this.acc += performance.now() - this.t0; this.run = false; } else { this.t0 = performance.now(); this.run = true; }
@@ -2786,10 +3026,10 @@ const PresenterWin = {
     if (this.esid && s?.sid !== this.esid) { const keep = !!s?.sid; this.edit(false); if (keep) this.edit(true); }
     $('#pvEdit').disabled = !s?.sid;
     const name = $('#pvName'), notes = $('#pvNotes');
-    if (!s) { $('#pvTopic').textContent = 'Waiting for Stage…'; $('#pvCount').textContent = ''; name.textContent = 'Open Stage in another window'; notes.textContent = 'This window follows the stage: it shows the scene, your notes and what comes next.'; notes.classList.add('is-blank'); $('#pvNextName').textContent = '—'; $('#pvPrev').disabled = $('#pvNext').disabled = true; return; }
-    $('#pvTopic').textContent = s.topic || 'Free stage';
-    $('#pvCount').textContent = s.idx >= 0 ? `Scene ${s.idx + 1} of ${s.count}` : s.topic ? `${s.count} scene${s.count === 1 ? '' : 's'}` : '';
-    name.textContent = s.name || (s.topic ? 'Not on a scene' : 'No topic open');
+    if (!s) { $('#pvTopic').textContent = tx('Waiting for Stage…'); $('#pvCount').textContent = ''; name.textContent = tx('Open Stage in another window'); notes.textContent = tx('This window follows the stage: it shows the scene, your notes and what comes next.'); notes.classList.add('is-blank'); $('#pvNextName').textContent = tx('—'); $('#pvPrev').disabled = $('#pvNext').disabled = true; return; }
+    $('#pvTopic').textContent = s.topic || tx('Free stage');
+    $('#pvCount').textContent = s.idx >= 0 ? tx('Scene {0} of {1}', s.idx + 1, s.count) : s.topic ? txn(s.count, '1 scene', '{0} scenes') : '';
+    name.textContent = s.name || tx(s.topic ? 'Not on a scene' : 'No topic open');
     notes.textContent = s.notes || (s.idx >= 0 ? 'No notes for this scene. Press E to write them here, or ⇧N on the stage.' : 'Open a topic in the Library (B) on the stage.');
     notes.classList.toggle('is-blank', !s.notes);
     $('#pvNextName').textContent = s.next || (s.idx >= 0 ? 'End of the topic' : '—');
@@ -2863,7 +3103,7 @@ const SITE = 'https://radubasa.github.io/stage/';
 function boot() {
   const stage = $('#stage');
   App.panes = [0, 1, 2].map(i => { const p = new PaneHost(i); stage.append(p.el); return p; });
-  App.lang = store.get('lang', 'en'); Theme.init();
+  App.lang = store.get('lang', 'en'); Theme.init(); I18n.init();
   App.topics = store.get('topics', null);
   const first = !App.topics; if (first) { App.topics = sampleTopics(); Topics.save(); }
   if (!IS_MAC) { $$('#help kbd, .empty kbd').forEach(k => k.textContent = k.textContent.replace('⌘', 'Ctrl+')); $$('[title]').forEach(n => n.title = n.title.replace(/⌘/g, 'Ctrl+')); }
@@ -2884,7 +3124,7 @@ function boot() {
   ['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, e => { Idle.over = !!e.target?.closest?.('.chrome,.menu,.sugg'); Idle.poke(); }, { passive: true }));
   Idle.poke();
   const touch = matchMedia('(pointer: coarse)').matches;
-  if (first) setTimeout(() => toast(touch ? 'Welcome. Tap › in the bar below to step through the sample topic' : `Welcome. Press → to step through the sample, ${MOD}K to search, ? for shortcuts`, 5200), 900);
+  if (first) setTimeout(() => toast(touch ? 'Welcome. Tap › in the bar below to step through the sample topic' : tx('Welcome. Press → to step through the sample, ⌘K to search, ? for shortcuts'), 5200), 900);
   DESKTOP?.onOpenUrl?.(u => openUrl(u));
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !DESKTOP && !/claudeusercontent|claude\.ai/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => { });
   checkNet();
@@ -2896,12 +3136,12 @@ async function checkNet() {
   catch (e) { NET.ok = false; }
   if (!NET.ok || !libs) {
     const preview = libs && navigator.onLine && !DESKTOP && location.protocol === 'https:' && !/github\.io$/.test(location.hostname);
-    $('#bannerTxt').innerHTML = preview ? `This preview can’t reach the internet. Open the full app at <a href="${SITE}" target="_blank" rel="noopener">${SITE.replace('https://', '')}</a>` : libs ? 'Can’t reach the internet right now: satellite, street maps, search and Wikipedia are off until it’s back.' : 'No internet connection: maps, search and Wikipedia need one.';
+    $('#bannerTxt').innerHTML = preview ? `${tx('This preview can’t reach the internet. Open the full app at')} <a href="${SITE}" target="_blank" rel="noopener">${SITE.replace('https://', '')}</a>` : libs ? 'Can’t reach the internet right now: satellite, street maps, search and Wikipedia are off until it’s back.' : 'No internet connection: maps, search and Wikipedia need one.';
     $('#banner').classList.add('show'); document.body.classList.add('has-banner');
     App.panes.forEach(p => { p.view?.syncToolbar?.(); if (p.view?.type === 'map' && /atlas|night/.test(p.view.st.style)) p.view.swapStyle(); });
   }
 }
 if (IS_PRESENTER) PresenterWin.boot(); else boot();
 
-window.Stage = { App, Topics, worldFC, bordersFC, goScene, setLayout, stepScene, Palette, Library, Ink, Notes, Presenter, PresenterWin, importLibrary, Thumbs, Overview, FileDB, Facts, Theme, ESRI_IMG, moveScene, duplicateScene, deleteScene, deleteTopic };
+window.Stage = { App, Topics, I18n, tx, txn, worldFC, bordersFC, goScene, setLayout, stepScene, Palette, Library, Ink, Notes, Presenter, PresenterWin, importLibrary, Thumbs, Overview, FileDB, Facts, Theme, ESRI_IMG, moveScene, duplicateScene, deleteScene, deleteTopic };
 })();

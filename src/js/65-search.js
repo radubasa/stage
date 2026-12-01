@@ -68,12 +68,12 @@ VIEWS.search = class {
     const arts = wk?.query?.search || [];
     if (arts.length) {
       const s = el('<section><h3>Wikipedia</h3></section>');
-      arts.forEach(a => { const r = el(`<button class="sr-row">${icon('wiki')}<span><b></b><small></small></span></button>`); $('b', r).textContent = a.title; $('small', r).textContent = stripTags(a.snippet); r.onclick = () => App.openWiki(a.title); s.append(r); });
+      arts.forEach(a => { const r = el(`<button class="sr-row">${icon('wiki')}<span translate="no"><b></b><small></small></span></button>`); $('b', r).textContent = a.title; $('small', r).textContent = stripTags(a.snippet); r.onclick = () => App.openWiki(a.title); s.append(r); });
       body.append(s);
     }
     if (pl.length) {
       const s = el('<section><h3>Places</h3></section>');
-      pl.slice(0, 4).forEach(p => { const r = el(`<button class="sr-row">${icon('pin')}<span><b></b><small></small></span></button>`); $('b', r).textContent = p.t; $('small', r).textContent = p.d; r.onclick = p.run; s.append(r); });
+      pl.slice(0, 4).forEach(p => { const r = el(`<button class="sr-row">${icon('pin')}<span translate="no"><b></b><small></small></span></button>`); $('b', r).textContent = p.t; $('small', r).textContent = p.d; r.onclick = p.run; s.append(r); });
       body.append(s);
     }
     if (!body.children.length) body.append(el(`<p class="sr-none">${NET.ok ? 'Nothing found here. Try the DuckDuckGo button for the full web.' : 'Search needs the internet. In the online preview it is switched off.'}</p>`));
@@ -86,6 +86,6 @@ VIEWS.search = class {
   key(e) { if (e.key === 'Escape' && $('.lightbox', this.el)) { $('.lightbox', this.el).remove(); return true; } return false; }
   apply(st) { if (st.q !== this.st.q) { this.st = Object.assign(defaultState('search'), st); this.go(st.q, true); } }
   serialize() { return clone(this.st); }
-  title() { return this.st.q ? 'Search: ' + this.st.q : 'Web search'; }
+  title() { return this.st.q ? tx('Search: {0}', this.st.q) : tx('Web search'); }
 };
 App.webSearch = q => { const h = targetPane('search'); if (h.view?.type === 'search') h.view.go(q); else { h.set({ type: 'search', q }); h.changed(); } };

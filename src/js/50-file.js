@@ -33,7 +33,7 @@ VIEWS.file = class {
     } else if (this.kind === 'image') { const i = new Image(); i.src = this.url; i.alt = rec.name; this.el.append(i); }
     else if (this.kind === 'video') this.el.append(el(`<video controls playsinline src="${this.url}"></video>`));
     else if (this.kind === 'audio') this.el.append(el(`<audio controls src="${this.url}"></audio>`));
-    else this.el.innerHTML = `<div class="pane-msg"><div><b>“${esc(rec.name)}” can’t be shown here</b>For PowerPoint or Keynote, export the deck as a PDF (File → Export → PDF) and drop that in instead. Each slide becomes a page you can flip with the arrow keys.</div></div>`;
+    else this.el.innerHTML = `<div class="pane-msg"><div><b>${tx('“{0}” can’t be shown here', esc(rec.name))}</b>For PowerPoint or Keynote, export the deck as a PDF (File → Export → PDF) and drop that in instead. Each slide becomes a page you can flip with the arrow keys.</div></div>`;
     this.syncToolbar();
   }
   async renderPage() {

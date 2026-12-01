@@ -32,8 +32,8 @@ const Notes = {
     this.sid = sc?.id || null;
     ta.value = sc?.notes || ''; ta.disabled = !sc;
     ta.placeholder = sc ? 'What to say on this scene. Shown large in the presenter view.' : 'Notes belong to a scene. Save this view as a scene (S) first.';
-    $('#notesT').textContent = sc ? `Notes · ${App.sceneIdx + 1}. ${sc.name}` : 'Speaker notes';
-    $('#notesS').textContent = sc ? `${t.name} · saved with the scene` : 'No scene open';
+    $('#notesT').textContent = sc ? `${tx('Notes')} · ${App.sceneIdx + 1}. ${sc.name}` : tx('Speaker notes');
+    $('#notesS').textContent = sc ? `${t.name} · ${tx('saved with the scene')}` : tx('No scene open');
   }
 };
 
@@ -98,15 +98,15 @@ const IS_PRESENTER = location.hash === '#presenter';
 const PresenterWin = {
   st: null, run: true, acc: 0, t0: 0, z: 1, alive: false, esid: null, typed: 0,
   boot() {
-    document.title = 'Stage · Presenter'; document.body.classList.add('pv');
+    I18n.init(); document.title = tx('Stage · Presenter'); document.body.classList.add('pv');
     this.z = clamp(+store.get('pvz', 1) || 1, .6, 2);
     const ib = (id, ic, t) => `<button class="ib" id="${id}" title="${t}" aria-label="${t}">${icon(ic)}</button>`;
     document.body.append(el(`<div id="pv">
-      <header class="pv-top"><div class="pv-where"><span id="pvDot" class="pv-dot" title="Connection to the stage"></span><span id="pvTopic">Waiting for Stage…</span><b id="pvCount"></b></div>
+      <header class="pv-top"><div class="pv-where"><span id="pvDot" class="pv-dot" title="Connection to the stage"></span><span id="pvTopic" translate="no">${tx('Waiting for Stage…')}</span><b id="pvCount"></b></div>
         <div class="pv-tools">${ib('pvEdit', 'edit', 'Edit the notes (E)')}${ib('pvSmaller', 'minus', 'Smaller notes (−)')}${ib('pvBigger', 'plus', 'Bigger notes (+)')}<span class="sep"></span>
           <span id="pvTime" class="pv-time" title="Elapsed time">0:00</span><button id="pvGoal" class="pv-goal" title="Target duration of this topic" aria-label="Target duration"></button><input id="pvGoalIn" class="pv-goal-in" type="number" min="0" max="600" step="1" inputmode="numeric" title="Target in minutes (0 = none). Enter to keep, Esc to cancel" aria-label="Target in minutes" hidden>
           ${ib('pvPause', 'pause', 'Pause the timer (T)')}${ib('pvReset', 'reset', 'Reset the timer')}</div></header>
-      <main class="pv-main glass"><div class="pv-text"><h1 id="pvName"></h1><div id="pvNotes" class="pv-notes"></div><textarea id="pvEditIn" class="pv-notes pv-edit" spellcheck="true" aria-label="Notes for this scene" hidden></textarea></div>
+      <main class="pv-main glass"><div class="pv-text"><h1 id="pvName" translate="no"></h1><div id="pvNotes" class="pv-notes" translate="no"></div><textarea id="pvEditIn" class="pv-notes pv-edit" spellcheck="true" aria-label="Notes for this scene" hidden></textarea></div>
         <div id="pvNow" class="th pv-now" title="This scene"></div></main>
       <footer class="pv-foot"><button class="btn pv-big" id="pvPrev" title="Previous scene (←)">${icon('prev')}<span>Previous</span></button>
         <div class="pv-next glass"><div id="pvNextTh" class="th" aria-hidden="true"></div><div class="pv-nt"><small>Next</small><b id="pvNextName"></b></div></div>
@@ -196,7 +196,7 @@ const PresenterWin = {
     t.classList.toggle('over', !!d && s >= d); t.classList.toggle('warn', !!d && s < d && s >= d * .9);
     b.textContent = d ? `/ ${this.st.dur} min` : 'Target'; b.classList.toggle('set', !!d);
     b.hidden = !this.st?.tid || !$('#pvGoalIn').hidden;
-    t.title = d ? (s >= d ? 'Over the target time' : `Elapsed time · ${Math.ceil((d - s) / 60)} min left of ${this.st.dur}`) : 'Elapsed time';
+    t.title = d ? (s >= d ? 'Over the target time' : tx('Elapsed time · {0} min left of {1}', Math.ceil((d - s) / 60), this.st.dur)) : 'Elapsed time';
   },
   pause() {
     if (this.run) { this.acc += performance.now() - this.t0; this.run = false; } else { this.t0 = performance.now(); this.run = true; }
@@ -212,10 +212,10 @@ const PresenterWin = {
     if (this.esid && s?.sid !== this.esid) { const keep = !!s?.sid; this.edit(false); if (keep) this.edit(true); }
     $('#pvEdit').disabled = !s?.sid;
     const name = $('#pvName'), notes = $('#pvNotes');
-    if (!s) { $('#pvTopic').textContent = 'Waiting for Stage…'; $('#pvCount').textContent = ''; name.textContent = 'Open Stage in another window'; notes.textContent = 'This window follows the stage: it shows the scene, your notes and what comes next.'; notes.classList.add('is-blank'); $('#pvNextName').textContent = '—'; $('#pvPrev').disabled = $('#pvNext').disabled = true; return; }
-    $('#pvTopic').textContent = s.topic || 'Free stage';
-    $('#pvCount').textContent = s.idx >= 0 ? `Scene ${s.idx + 1} of ${s.count}` : s.topic ? `${s.count} scene${s.count === 1 ? '' : 's'}` : '';
-    name.textContent = s.name || (s.topic ? 'Not on a scene' : 'No topic open');
+    if (!s) { $('#pvTopic').textContent = tx('Waiting for Stage…'); $('#pvCount').textContent = ''; name.textContent = tx('Open Stage in another window'); notes.textContent = tx('This window follows the stage: it shows the scene, your notes and what comes next.'); notes.classList.add('is-blank'); $('#pvNextName').textContent = tx('—'); $('#pvPrev').disabled = $('#pvNext').disabled = true; return; }
+    $('#pvTopic').textContent = s.topic || tx('Free stage');
+    $('#pvCount').textContent = s.idx >= 0 ? tx('Scene {0} of {1}', s.idx + 1, s.count) : s.topic ? txn(s.count, '1 scene', '{0} scenes') : '';
+    name.textContent = s.name || tx(s.topic ? 'Not on a scene' : 'No topic open');
     notes.textContent = s.notes || (s.idx >= 0 ? 'No notes for this scene. Press E to write them here, or ⇧N on the stage.' : 'Open a topic in the Library (B) on the stage.');
     notes.classList.toggle('is-blank', !s.notes);
     $('#pvNextName').textContent = s.next || (s.idx >= 0 ? 'End of the topic' : '—');

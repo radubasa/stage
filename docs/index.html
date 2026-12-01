@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Stage</title>
 
-<link rel="stylesheet" href="vendor/maplibre-gl.css?v=bcb1138199">
+<link rel="stylesheet" href="vendor/maplibre-gl.css?v=7d0eeabfaf">
 <style>
 @font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(vendor/inter.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:Inter;font-style:normal;font-weight:100 900;font-display:swap;src:url(vendor/inter-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
@@ -425,7 +425,7 @@ body.pv{overflow:auto}
   <button class="ib" data-act="library" title="Library (B)" aria-label="Library"></button>
   <span class="sep"></span>
   <button class="ib" data-act="prev" title="Previous scene (←)" aria-label="Previous scene"></button>
-  <button class="scene-btn" data-act="library" id="sceneBtn"><b>Free stage</b><small>No topic open</small></button>
+  <button class="scene-btn" data-act="library" id="sceneBtn"><b translate="no">Free stage</b><small>No topic open</small></button>
   <button class="ib" data-act="next" title="Next scene (→)" aria-label="Next scene"></button>
   <button class="ib dk-x" data-act="capture" title="Save this view as a scene (S)" aria-label="Save scene"></button>
   <button class="ib dk-x" data-act="notes" title="Speaker notes for this scene (⇧N)" aria-label="Speaker notes"></button>
@@ -445,15 +445,15 @@ body.pv{overflow:auto}
 <aside id="lib" class="glass" aria-label="Library"></aside>
 
 <div id="overview" role="dialog" aria-modal="true" aria-label="All scenes">
-  <div class="ov-h"><div><h2 id="ovT"></h2><small id="ovS"></small></div><button class="ib glass" id="ovX" title="Close (esc)" aria-label="Close the overview"></button></div>
+  <div class="ov-h"><div><h2 id="ovT" translate="no"></h2><small id="ovS" translate="no"></small></div><button class="ib glass" id="ovX" title="Close (esc)" aria-label="Close the overview"></button></div>
   <div class="ov-g" id="ovG"></div>
   <p class="ov-f"><span><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> choose</span><span><kbd>↵</kbd> go to the scene</span><span><kbd>esc</kbd> or <kbd>⇧O</kbd> close</span></p>
 </div>
 
 <section id="notes" class="glass chrome" role="dialog" aria-label="Speaker notes">
-  <div class="notes-h"><div><b id="notesT">Speaker notes</b><small id="notesS"></small></div><button class="ib" id="notesX" title="Close (esc)" aria-label="Close notes"></button></div>
+  <div class="notes-h"><div><b id="notesT" translate="no">Speaker notes</b><small id="notesS" translate="no"></small></div><button class="ib" id="notesX" title="Close (esc)" aria-label="Close notes"></button></div>
   <textarea id="notesIn" spellcheck="true" aria-label="Notes for this scene"></textarea>
-  <p class="notes-f">Only you see these, in the presenter view (<kbd>⇧P</kbd>). Saved with the scene and in exports.</p>
+  <p class="notes-f" data-i18n>Only you see these, in the presenter view (<kbd>⇧P</kbd>). Saved with the scene and in exports.</p>
 </section>
 
 <div id="palette" role="dialog" aria-label="Search">
@@ -500,9 +500,9 @@ body.pv{overflow:auto}
 <input type="file" id="fileIn" multiple accept=".pdf,image/*,video/*,audio/*,.json">
 <input type="file" id="importIn" accept=".json,application/json">
 
-<script src="vendor/maplibre-gl.js?v=bcb1138199"></script>
-<script src="vendor/topojson-client.min.js?v=bcb1138199"></script>
-<script src="data/world.js?v=bcb1138199"></script>
-<script src="app.js?v=bcb1138199"></script>
+<script src="vendor/maplibre-gl.js?v=7d0eeabfaf"></script>
+<script src="vendor/topojson-client.min.js?v=7d0eeabfaf"></script>
+<script src="data/world.js?v=7d0eeabfaf"></script>
+<script src="app.js?v=7d0eeabfaf"></script>
 </body>
 </html>

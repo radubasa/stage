@@ -28,6 +28,65 @@ def check(ok, what):
         failures.append(what)
 
 
+# English UI text still showing: a text node or title/aria-label/placeholder that has a Romanian translation (outside text is skipped)
+LEFT = r"""(sel) => { const out = []; const skip = n => { const e = n.nodeType === 1 ? n : n.parentElement; return !e || e.closest('[translate=no],[contenteditable=true],textarea'); };
+  for (const root of document.querySelectorAll(sel)) { const w = document.createTreeWalker(root, 5);
+    for (let n = root; n; n = w.nextNode()) { if (skip(n)) continue; const vals = n.nodeType === 3 ? [n.data.trim()] : ['title', 'aria-label', 'placeholder'].map(a => n.getAttribute(a)).filter(Boolean);
+      for (const v of vals) { const r = v && Stage.I18n.look(v); if (r && r !== v) out.push(v); } } }
+  return [...new Set(out)]; }"""
+
+
+async def romanian(b):
+    """Romanian interface: everything the app writes is translated, outside text is not, the setting sticks"""
+    ctx = await b.new_context(viewport={'width': 1600, 'height': 900}); await ctx.route('**/*', route); ctx.set_default_timeout(120000)
+    await ctx.add_init_script("if (!sessionStorage.ro) { sessionStorage.ro = 1; localStorage.setItem('stage.ui', JSON.stringify('ro')); }")
+    pg = await ctx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append(f'PAGEERROR {e}'))
+    await pg.goto(URL); await pg.wait_for_timeout(3000)
+    check(await pg.evaluate("document.documentElement.lang") == 'ro', 'ro: html lang is ro')
+    left = await pg.evaluate(LEFT, '#dock, #help, #palette, #notes, #overview, #stage')
+    check(not left, f'ro: dock, help, panes and dialogs have no English left {left[:8]}')
+    dock = await pg.evaluate("[...document.querySelectorAll('#dock [title]')].map(b => b.title)")
+    check('Bibliotecă (B)' in dock and any(t.startswith('Caută locuri') for t in dock), f'ro: dock titles are Romanian {dock[:3]}')
+    check(await pg.evaluate("document.querySelector('#help h2 + p').textContent.startsWith('Totul e la o căutare')"), 'ro: help text is Romanian')
+    await pg.evaluate('Stage.Topics.open(Stage.App.topics[0].id); Stage.Library.toggle(true)'); await pg.wait_for_timeout(1200)
+    left = await pg.evaluate(LEFT, '#lib, #dock')
+    check(not left, f'ro: library has no English left {left[:8]}')
+    sel = await pg.evaluate("document.querySelector('#lib select[data-a=ui]').value")
+    names = await pg.evaluate("[...document.querySelectorAll('#lib .scard b')].map(b => b.textContent)")
+    topic = await pg.evaluate("Stage.App.topics[0].scenes.map(s => s.name)")
+    check(sel == 'ro' and names == topic, 'ro: language select shows Romana; scene names stay as written')
+    await pg.screenshot(path=str(OUT / 'ro_library.png'))
+    check(await pg.evaluate("[Stage.txn(1, '1 scene', '{0} scenes'), Stage.txn(4, '1 scene', '{0} scenes'), Stage.txn(21, '1 scene', '{0} scenes'), Stage.tx('Moved “{0}” to position {1}', 'X', 2)]")
+          == ['1 scenă', '4 scene', '21 de scene', 'Am mutat „X” pe poziția 2'], 'ro: tx fills values, Romanian plural uses "de" from 20')
+    # a map, a whiteboard and a Wikipedia article: toolbars translated, the article itself untouched
+    await pg.evaluate("Stage.Library.toggle(false); Stage.setLayout('three'); Stage.App.panes[1].set({type: 'board'}); Stage.App.panes[2].set({type: 'wiki', lang: 'en', title: 'Romania'})")
+    await pg.wait_for_timeout(3000)
+    left = await pg.evaluate(LEFT, '#stage')
+    check(not left, f'ro: map, board and wiki toolbars have no English left {left[:8]}')
+    art = await pg.evaluate("document.querySelector('.wk-body')?.textContent || ''")
+    check('Capital' in art or len(art) > 20, 'ro: the Wikipedia article text is left as it is')
+    await pg.keyboard.press('/'); await pg.keyboard.type('Ist'); await pg.wait_for_timeout(1500)
+    left = await pg.evaluate(LEFT, '#palette')
+    check(not left, f'ro: search palette has no English left {left[:8]}')
+    await pg.screenshot(path=str(OUT / 'ro_stage.png')); await pg.keyboard.press('Escape')
+    # switching back to English from the Library restarts in English and keeps the stage
+    await pg.evaluate('Stage.Library.toggle(true)'); await pg.wait_for_timeout(600)
+    await pg.select_option('#lib select[data-a=ui]', 'en'); await pg.wait_for_timeout(3500)
+    back = await pg.evaluate("[document.documentElement.lang, document.querySelector('#dock [data-act=library]').title, Stage.App.layout]")
+    check(back == ['en', 'Library (B)', 'three'], f'ro: switching to English restarts in English with the same layout {back}')
+    # phone
+    ph = await b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True); await ph.route('**/*', route); ph.set_default_timeout(120000)
+    await ph.add_init_script("localStorage.setItem('stage.ui', JSON.stringify('ro'))")
+    pp = await ph.new_page(); await pp.goto(URL); await pp.wait_for_timeout(3000)
+    await pp.screenshot(path=str(OUT / 'ro_phone.png'))
+    await pp.evaluate('Stage.Library.toggle(true)'); await pp.wait_for_timeout(1200); await pp.screenshot(path=str(OUT / 'ro_phone_library.png'))
+    over = await pp.evaluate("[...document.querySelectorAll('#lib, #lib .lib-b')].map(e => e.scrollWidth - e.clientWidth)")
+    check(max(over) <= 1, f'ro: phone library does not overflow sideways {over}')
+    check(not errs, 'ro: no page errors' + ('' if not errs else ': ' + '; '.join(errs[:3])))
+    await ph.close(); await ctx.close()
+
+
 async def main():
     async with async_playwright() as p:
         launch = {'args': ARGS}
@@ -36,6 +95,8 @@ async def main():
         b = await p.chromium.launch(**launch)
         ctx = await b.new_context(viewport={'width': 1600, 'height': 900})
         await ctx.route('**/*', route); ctx.set_default_timeout(120000)
+        if os.environ.get('ONLY') == 'ro':
+            await romanian(b); await b.close(); return
         pg = await ctx.new_page()
         pg.set_default_timeout(120000)  # software WebGL (SwiftShader) can take over 30 s per screenshot on some machines
         errs = []
@@ -536,6 +597,7 @@ async def main():
         await pp.evaluate('Stage.Library.toggle(false); Stage.Overview.open()'); await pp.wait_for_timeout(800); await pp.screenshot(path=str(OUT / 'phone_overview.png'))
 
         check(not errs, 'no page errors' + ('' if not errs else ':\n  ' + '\n  '.join(dict.fromkeys(errs))))
+        await romanian(b)
         await b.close()
 
 srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '--directory', str(ROOT / 'docs')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

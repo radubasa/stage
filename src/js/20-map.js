@@ -125,7 +125,7 @@ function gcSeg(a, b) {
 /* great-circle distance along points [lng, lat], in km (mean Earth radius); nautical miles = km / 1.852 */
 let MUNIT = 'km';
 function gcDist(pts) { const R = Math.PI / 180; let d = 0; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; d += 2 * Math.asin(Math.sqrt(Math.sin((b[1] - a[1]) * R / 2) ** 2 + Math.cos(a[1] * R) * Math.cos(b[1] * R) * Math.sin((b[0] - a[0]) * R / 2) ** 2)); } return d * 6371.0088; }
-function fmtDist(km, unit = MUNIT) { const v = unit === 'nmi' ? km / 1.852 : km; return v.toLocaleString('en', { maximumFractionDigits: v < 10 ? 1 : 0 }) + (unit === 'nmi' ? ' nmi' : ' km'); }
+function fmtDist(km, unit = MUNIT) { const v = unit === 'nmi' ? km / 1.852 : km; return v.toLocaleString(I18n.lang, { maximumFractionDigits: v < 10 ? 1 : 0 }) + (unit === 'nmi' ? ' nmi' : ' km'); }
 /* rough length of a densified line (degrees, longitude scaled by latitude), and its first fraction f */
 function lineLen(co) { let d = 0; for (let i = 1; i < co.length; i++) d += Math.hypot((co[i][0] - co[i - 1][0]) * Math.cos(co[i][1] * Math.PI / 180), co[i][1] - co[i - 1][1]); return d; }
 function cutLine(co, total, f) {
@@ -295,7 +295,7 @@ VIEWS.map = class {
     if (!this.map) return;
     (this.st.pins || []).forEach((p, i) => {
       const k = PIN_KINDS.includes(p.kind) && p.kind !== 'dot' ? p.kind : '';
-      const e = el(`<div class="pin${k ? ' ico k-' + k : ''}${p.size === 'large' ? ' big' : ''}" style="--c:${esc(p.c || '#ff453a')}">${k ? icon(k) : ''}<span class="lbl"></span></div>`);
+      const e = el(`<div translate="no" class="pin${k ? ' ico k-' + k : ''}${p.size === 'large' ? ' big' : ''}" style="--c:${esc(p.c || '#ff453a')}">${k ? icon(k) : ''}<span class="lbl"></span></div>`);
       const lbl = $('.lbl', e); lbl.textContent = p.label || '';
       if (p._new) { e.classList.add('new'); delete p._new; }
       e.addEventListener('click', ev => { if (this.tool === 'pin') { ev.stopPropagation(); this.snap(); this.st.pins.splice(i, 1); this.renderPins(); this.host.changed(); } });
@@ -320,7 +320,7 @@ VIEWS.map = class {
     const zooms = [...new Set([4, 6, 8, z])].filter(n => n > 1 && n < 19).sort((a, b) => a - b);
     Menu.open(e, [{ label: 'Pin' }, ...PIN_KINDS.map(k => ({ id: 'k:' + k, text: PIN_NAMES[k], icon: k, on: k === kind })), '-',
       { id: 's:normal', text: 'Normal size', on: p.size !== 'large' }, { id: 's:large', text: 'Large', on: p.size === 'large' }, '-',
-      { label: 'Show' }, { id: 'z:0', text: 'At every zoom', on: !mz }, ...zooms.map(n => ({ id: 'z:' + n, text: `From zoom ${n}${n === z ? ' (now)' : ''}`, on: mz === n })), '-',
+      { label: 'Show' }, { id: 'z:0', text: 'At every zoom', on: !mz }, ...zooms.map(n => ({ id: 'z:' + n, text: tx(n === z ? 'From zoom {0} (now)' : 'From zoom {0}', n), on: mz === n })), '-',
       { id: 'label', text: 'Edit label', icon: 'edit' }, { id: 'del', text: 'Delete pin', icon: 'trash' }], id => {
       if (id === 'label') return this.editLabel(i, $('.lbl', e));
       this.snap();
@@ -337,7 +337,7 @@ VIEWS.map = class {
     this.texts.forEach(mk => mk.remove()); this.texts = [];
     if (!this.map) return; const on = this.tool === 'text';
     (this.st.texts || []).forEach((x, i) => {
-      const e = el(`<div class="mtext" style="--c:${esc(x.c || '#ffffff')}"></div>`); e.textContent = x.t || '';
+      const e = el(`<div class="mtext" translate="no" style="--c:${esc(x.c || '#ffffff')}"></div>`); e.textContent = x.t || '';
       if (x._new) { e.classList.add('new'); delete x._new; }
       e.classList.toggle('drag', on);
       const mk = new maplibregl.Marker({ element: e, anchor: 'center', draggable: on }).setLngLat(x.ll).addTo(this.map);

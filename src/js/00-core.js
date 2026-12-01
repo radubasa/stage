@@ -148,7 +148,7 @@ async function addFiles(fileList) {
     const rec = { id: 'f' + uid(), name: f.name, type: f.type || guessType(f.name), size: f.size, added: Date.now(), blob: f };
     await FileDB.put(rec); out.push(rec);
   }
-  if (out.length) { toast(out.length === 1 ? `Added “${out[0].name}”` : `Added ${out.length} files`); Library.render(); }
+  if (out.length) { toast(out.length === 1 ? tx('Added “{0}”', out[0].name) : txn(out.length, 'Added 1 file', 'Added {0} files')); Library.render(); }
   return out;
 }
 function guessType(n) { const e = (n.split('.').pop() || '').toLowerCase(); return { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg' }[e] || ''; }

@@ -17,7 +17,7 @@ function mdLite(text) {
 VIEWS.note = class {
   constructor(host, st) {
     this.type = 'note'; this.host = host; this.st = Object.assign(defaultState('note'), st);
-    this.el = el('<div class="note"><div class="note-r"></div></div>'); this.r = $('.note-r', this.el); host.body.append(this.el);
+    this.el = el('<div class="note"><div class="note-r" translate="no"></div></div>'); this.r = $('.note-r', this.el); host.body.append(this.el);
     this.el.addEventListener('dblclick', () => this.edit());
     const tb = el(`<div class="tb glass chrome" style="left:auto;right:10px"><button class="tb-txt" data-a="edit">${icon('edit')}<span>Edit</span></button></div>`);
     tb.onclick = () => this.editing ? this.done() : this.edit(); this.tb = tb; host.body.append(tb);

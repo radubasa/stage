@@ -29,6 +29,8 @@ A calm presenting app for explaining geography, geopolitics and history to famil
 
 **Light or dark:** Library → *Appearance* sets Wikipedia, search results, notes and the football pitch to Light, Dark or Automatic (follows Windows / the phone). It is a setting of the device, not of a scene. Maps, whiteboards and files keep their own look.
 
+**Language:** Library → *Language* switches menus, buttons and messages between English and Romanian (Stage restarts to switch; the presenter window follows). Your topics, scene names, notes and Wikipedia articles stay as written; the Wikipedia language is a separate setting.
+
 **Speaker notes and presenter view:** every scene can carry plain-text notes (**Shift N**, or the notes button in the bar). **Shift P** opens the presenter view in a second window for your laptop screen while the stage is on the TV: the current scene and its notes in large type with thumbnails of this scene and the next, *scene x of y*, an elapsed timer with pause and reset, and big Previous/Next buttons. Give a topic a target time (click *Target* next to the timer, in minutes): the timer turns amber in the last 10 % and red when over. Notes can be edited right there (**E** or the pencil); they are saved on the scene by the stage window. Arrow keys and a clicker work in either window. On the website it is a pop-up window (allow pop-ups for the site); the Windows app opens it on the other screen.
 
 **Drawing over everything:** **D** draws over the whole screen, **L** is a laser pointer, **C** clears.

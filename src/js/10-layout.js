@@ -125,7 +125,7 @@ function defaultState(kind) {
     case 'wiki': return { type: 'wiki', lang: App.lang, title: '', scroll: 0, z: 1 };
     case 'board': return { type: 'board', bg: 'white', strokes: [] };
     case 'pitch': return { type: 'board', bg: 'pitch', strokes: [], formA: '4-3-3', formB: '4-4-2', show: 'both' };
-    case 'note': return { type: 'note', text: '# A clear title\n- One idea per line\n- **Bold** what matters\n- ==Highlight== the punchline' };
+    case 'note': return { type: 'note', text: tx('# A clear title\n- One idea per line\n- **Bold** what matters\n- ==Highlight== the punchline') };
     case 'file': return { type: 'file', id: null, page: 1 };
     case 'web': return { type: 'web', url: '' };
     case 'search': return { type: 'search', q: '' };
@@ -211,6 +211,7 @@ VIEWS.empty = class {
   title() { return 'Choose…'; }
 };
 
-const saveLive = debounce(() => {
+function liveNow() {
   store.set('live', { layout: App.layout, ratios: App.ratios, panes: App.panes.map(p => p.get()), topicId: App.topicId, sceneIdx: App.sceneIdx, focus: App.focus });
-}, 700);
+}
+const saveLive = debounce(liveNow, 700);

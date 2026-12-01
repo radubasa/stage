@@ -12,7 +12,7 @@ VIEWS.wiki = class {
     this.buildToolbar();
     if (this.st.title) this.load(this.st.title, { scroll: this.st.scroll, push: false }); else this.blank();
   }
-  blank() { this.art.innerHTML = `<div class="wk-msg"><b>Wikipedia</b>Type an article name below, or press ${MOD}K.</div>`; setTimeout(() => this.inp?.focus(), 60); }
+  blank() { this.art.innerHTML = `<div class="wk-msg"><b>Wikipedia</b>${tx('Type an article name below, or press ⌘K.')}</div>`; setTimeout(() => this.inp?.focus(), 60); }
   async load(title, { scroll = 0, push = true } = {}) {
     if (!title) return this.blank();
     if (push && this.st.title && this.st.title !== title) this.back.push(this.st.title);
@@ -32,7 +32,7 @@ VIEWS.wiki = class {
       requestAnimationFrame(() => { this.el.style.scrollBehavior = 'auto'; this.el.scrollTop = scroll; this.el.style.scrollBehavior = ''; });
     } catch (e) {
       if (token !== this.token) return;
-      this.art.innerHTML = e.nf ? `<div class="wk-msg"><b>No article called “${esc(title)}”</b>Try another spelling, or search below.</div>`
+      this.art.innerHTML = e.nf ? `<div class="wk-msg"><b>${tx('No article called “{0}”', esc(title))}</b>Try another spelling, or search below.</div>`
         : `<div class="wk-msg"><b>Wikipedia is out of reach</b>${NET.ok ? 'Check the internet connection and try again.' : 'This preview cannot reach the internet. Open the downloaded Stage.html in Chrome, Safari or Edge for live Wikipedia.'}</div>`;
     }
     this.syncToolbar();
@@ -62,7 +62,7 @@ VIEWS.wiki = class {
     }
     const title = (p.displaytitle || p.title || '').replace(/<[^>]+>/g, '');
     this.art.innerHTML = `${hero}<h1>${esc(title)}</h1>${sum?.description ? `<p class="desc">${esc(sum.description)}</p>` : ''}`;
-    const body = document.createElement('div'); body.className = 'wk-body'; [...root.childNodes].forEach(n => body.append(document.importNode(n, true)));
+    const body = document.createElement('div'); body.className = 'wk-body'; body.setAttribute('translate', 'no'); [...root.childNodes].forEach(n => body.append(document.importNode(n, true)));
     this.art.append(body);
   }
   onLink(e) {
