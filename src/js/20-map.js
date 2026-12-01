@@ -473,23 +473,18 @@ VIEWS.map = class {
   factAt(e) {
     const m = this.map; clearTimeout(this.factT); if (m.getZoom() > 7) return;
     const f = m.queryRenderedFeatures(e.point, { layers: ['ov-paint'] })[0]; if (!f) return;
-    const code = String(f.id ?? f.properties.code), name = f.properties.name || '', ll = e.lngLat, pt = e.point;
-    this.factT = setTimeout(() => this.openFact(code, name, ll, pt), 280);
+    const code = String(f.id ?? f.properties.code), name = f.properties.name || '', ll = e.lngLat;
+    this.factT = setTimeout(() => this.openFact(code, name, ll), 280);
   }
-  openFact(code, name, ll, pt) {
+  openFact(code, name, ll) {
     this.closeFact(); if (!this.map) return;
-    const w = this.el.clientWidth, h = this.el.clientHeight, down = pt.y + 250 > h && pt.y > h - pt.y;   // card is about 230 px tall
     const e = el(`<div class="fact glass" role="dialog" aria-label="Country facts"><div class="fact-h"><span class="fact-flag"></span><b></b><button class="ib fact-x" title="Close (Esc)">${icon('close')}</button></div><dl class="loading"><dt>Loading facts…</dt></dl><button class="fact-w" title="Open the article in a Wikipedia panel">${icon('wiki')}<span>Open in Wikipedia</span></button></div>`);
     $('b', e).textContent = name;
     ['mousedown', 'touchstart', 'pointerdown', 'dblclick', 'wheel'].forEach(t => e.addEventListener(t, ev => ev.stopPropagation()));
     $('.fact-x', e).onclick = () => this.closeFact();
     const f = this.fact = { code, name, data: null, el: e };
     $('.fact-w', e).onclick = () => { const t = f.data?.title || FACT_NAMES[name] || name; this.closeFact(); App.openWiki(t, App.lang); };
-    /* beside the click when it fits, otherwise centred above/below it and slid inside the panel */
-    const cw = Math.min(300, w - 24); e.style.width = cw + 'px'; const v = down ? 'bottom' : 'top', dy = down ? -10 : 10;
-    let anchor = v + '-left', dx = 10;
-    if (pt.x + 10 + cw > w - 8) { if (pt.x - 10 - cw >= 8) { anchor = v + '-right'; dx = -10; } else { anchor = v; dx = Math.max(8, Math.min(w - 8 - cw, pt.x - cw / 2)) + cw / 2 - pt.x; } }
-    f.mk = new maplibregl.Marker({ element: e, anchor, offset: [dx, dy] }).setLngLat(ll).addTo(this.map);
+    f.mk = new maplibregl.Marker({ element: e, anchor: 'top-left' }).setLngLat(ll).addTo(this.map); this.placeFact();
     try { this.map.setFeatureState({ source: 'ov-world', id: code }, { hover: true }); } catch (x) { }
     f.off = ev => { if (!e.contains(ev.target)) this.closeFact(); };
     document.addEventListener('pointerdown', f.off, true);
@@ -503,6 +498,20 @@ VIEWS.map = class {
     const rows = d ? [['Capital', d.capital.join(', ')], ['Population', fmtBig(d.population)], ['Area', fmtArea(d.area)], ['GDP', fmtBig(d.gdp, true)], ['Head of state', d.head.join(', ')]].filter(r => r[1]) : [];
     if (!rows.length) { dl.className = 'loading'; dl.append(el('<dt></dt>')); $('dt', dl).textContent = NET.ok ? 'No facts found for this place.' : 'Facts need an internet connection.'; }
     rows.forEach(([k, v]) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); });
+    this.placeFact();
+  }
+  /* beside the click when it fits, otherwise centred above/below it; kept inside the panel and clear of the attribution chip and the toolbar (measured, so it stays right after the facts load) */
+  placeFact() {
+    const f = this.fact; if (!f?.mk) return;
+    const e = f.el, r0 = this.el.getBoundingClientRect(), w = r0.width, h = r0.height, pt = this.map.project(f.mk.getLngLat());
+    const cw = Math.min(300, w - 24); e.style.width = cw + 'px'; const ch = Math.max(e.offsetHeight, 230);   // loaded card is about 230 px: decide once, no jump when facts arrive
+    let x = pt.x + 10;
+    if (x + cw > w - 8) x = pt.x - 10 - cw >= 8 ? pt.x - 10 - cw : Math.max(8, Math.min(w - 8 - cw, pt.x - cw / 2));
+    const obst = [$('.maplibregl-ctrl-bottom-right', this.el), this.tb, $('#dock')].filter(o => o?.getClientRects().length).map(o => o.getBoundingClientRect()).filter(r => r.width && r.left - r0.left < x + cw + 8 && r.right - r0.left > x - 8);
+    const lim = Math.min(h - 8, ...obst.map(r => r.top - r0.top - 8));
+    let y = pt.y + 10;
+    if (y + ch > lim) y = Math.max(8, Math.min(pt.y - 10, lim) - ch);
+    f.mk.setOffset([Math.round(x - pt.x), Math.round(y - pt.y)]);
   }
   closeFact() {
     clearTimeout(this.factT); const f = this.fact; if (!f) return; this.fact = null;

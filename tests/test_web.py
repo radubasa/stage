@@ -600,6 +600,13 @@ async def main():
         await pg.click('.fact .fact-w'); await pg.wait_for_timeout(1200)
         wk = await pg.evaluate("Stage.App.panes.filter(h => h.visible && h.view?.type === 'wiki').map(h => h.view.st.title)")
         check('Romania' in wk and await pg.evaluate("!document.querySelector('.fact')"), f'"Open in Wikipedia" opens the article in a panel {wk}')
+        # near the bottom-right corner the card stays inside the panel, clear of the attribution chip and the toolbar
+        await pg.evaluate(f"(() => {{ const v = {mvw}, r = v.el.getBoundingClientRect(); v.openFact('642', 'Romania', v.map.unproject([r.width - 30, r.height - 18])); }})()"); await pg.wait_for_timeout(700)
+        fo = await pg.evaluate(f"""(() => {{ const v = {mvw}, c = document.querySelector('.fact')?.getBoundingClientRect(), p = v.el.getBoundingClientRect(); if (!c) return null;
+            const hit = o => {{ if (!o) return false; const r = o.getBoundingClientRect(); return r.width > 0 && c.left < r.right && c.right > r.left && c.top < r.bottom && c.bottom > r.top; }};
+            return [hit(v.el.querySelector('.maplibregl-ctrl-bottom-right')), hit(v.tb), hit(document.getElementById('dock')), c.left >= p.left && c.right <= p.right && c.top >= p.top && c.bottom <= p.bottom]; }})()""")
+        check(fo == [False, False, False, True], f'fact card near the bottom-right corner clears the attribution chip, toolbar and dock [chip, toolbar, dock, inside] {fo}')
+        await pg.screenshot(path=str(OUT / 'map_fact_corner.png')); await pg.evaluate(f"{mvw}.closeFact()")
 
         # pin kinds: icons, large size, minZoom hides, right-click menu edits (one undo step), old plain pins unchanged
         await pg.evaluate('Stage.Topics.open(Stage.App.topics[0].id, 0)'); await pg.wait_for_timeout(2500)
