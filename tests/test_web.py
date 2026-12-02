@@ -969,6 +969,8 @@ async def main():
         await pp.evaluate("document.body.classList.remove('idle')"); await pp.wait_for_timeout(400); await pp.screenshot(path=str(OUT / 'phone_dock.png'))
         nh = await pp.evaluate("(() => { const h = document.querySelector('.note-r > :first-child'); const c = h && h.closest('.pane').querySelector('.ph-pill'); if (!h || !c) return null; return [Math.round(h.getBoundingClientRect().top), Math.round(c.getBoundingClientRect().bottom)]; })()")
         check(nh and nh[0] >= nh[1], f'phone: note text starts below the header chip {nh}')
+        nb = await pp.evaluate("(() => { const n = document.querySelector('.note-r'), l = n && n.lastElementChild; if (!l) return null; return [Math.round(l.getBoundingClientRect().bottom), Math.round(n.getBoundingClientRect().bottom), Math.round(document.querySelector('#dock').getBoundingClientRect().top)]; })()")
+        check(nb and nb[0] <= nb[1] + 1 and nb[0] <= nb[2], f'phone: whole note shows, last line above the dock {nb}')
         await pp.evaluate('Stage.Topics.open(Stage.App.topics[1].id, 2)'); await pp.wait_for_timeout(3000); await pp.screenshot(path=str(OUT / 'phone_map_text.png'))
         await pp.evaluate('Stage.Topics.open(Stage.App.topics[0].id, 0)'); await pp.wait_for_timeout(1500)
         await pp.evaluate(f"(async () => {{ const v = {mvw}; await v.ready; v.map.jumpTo({{ center: [25, 46], zoom: 3.2, bearing: 0, pitch: 0 }}); }})()"); await pp.wait_for_timeout(800)
